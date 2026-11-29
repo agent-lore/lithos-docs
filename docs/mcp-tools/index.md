@@ -22,7 +22,7 @@ Lithos exposes **39 MCP tools**. All tools are available on every transport: std
     | Tool | Description |
     |------|-------------|
     | [`lithos_read`](knowledge-read.md#lithos_read) | Read a note by ID or path |
-    | [`lithos_search`](knowledge-read.md#lithos_search) | Full-text, semantic, hybrid, or graph traversal search |
+    | [`lithos_search`](knowledge-read.md#lithos_search) | The default for finding knowledge: hybrid, full-text, semantic, or graph traversal search |
     | [`lithos_list`](knowledge-read.md#lithos_list) | List notes with filters (metadata, entities, tags, …) |
     | [`lithos_tags`](knowledge-read.md#lithos_tags) | All tags with document counts |
     | [`lithos_related`](knowledge-read.md#lithos_related) | Composite view: wiki-links, provenance, and typed edges in one call |
@@ -33,7 +33,7 @@ Lithos exposes **39 MCP tools**. All tools are available on every transport: std
 
     | Tool | Description |
     |------|-------------|
-    | [`lithos_retrieve`](retrieval.md#lithos_retrieve) | Cognitive retrieval — multi-scout, reranked, with audit receipts |
+    | [`lithos_retrieve`](retrieval.md#lithos_retrieve) | What surrounds a topic — multi-scout, reranked, with audit receipts |
     | [`lithos_cache_lookup`](retrieval.md#lithos_cache_lookup) | Check for a cached answer before expensive research |
     | [`lithos_node_stats`](retrieval.md#lithos_node_stats) | A note's salience score, retrieval stats, and penalty counts |
 
