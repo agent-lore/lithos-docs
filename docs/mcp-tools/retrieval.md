@@ -4,9 +4,26 @@ Three tools expose Lithos's cognitive-memory layer: `lithos_retrieve` (scout-bas
 
 These tools are additive to `lithos_search`/`lithos_read` — they do not replace them. All of them require LCMA to be enabled (`lcma.enabled`, on by default); `lithos_retrieve` returns `{status: "error", code: "lcma_disabled"}` otherwise.
 
+## Search or retrieve?
+
+**Search first.** To find knowledge, use [`lithos_search`](knowledge-read.md#lithos_search) in its default hybrid mode. Use `lithos_retrieve` when you want the neighbourhood of a topic rather than the answer: associated notes, provenance and task context. It is also the tool for `access_scope` gating and for the receipt that [`lithos_task_complete`](tasks.md#lithos_task_complete) feedback binds to.
+
+The guidance comes from a labelled evaluation on Lithos 0.6.0 (2026-11-28): 115 real queries from agent and user sessions, about 20 candidate notes each, every pair graded for relevance. Latency was measured in-process on one host.
+
+| Method | nDCG@10 | MRR | p50 latency |
+|---|---:|---:|---:|
+| `lithos_search`, hybrid (default) | **0.76** | **0.84** | 177 ms |
+| `lithos_search`, `mode="semantic"` | 0.60 | 0.71 | **7 ms** |
+| `lithos_retrieve` | 0.45 | 0.64 | 216 ms |
+
+Hybrid search ranked best on every general query set. Retrieve ranks lower because its association scouts (coactivation, graph, source URL, tags/recency, provenance) mostly return notes unrelated to the query, and the rerank does not recover from them; the vector and lexical scouts carry its hits. The few queries where retrieve won were association-style, which is the use it is kept for. The [full report](https://github.com/agent-lore/lithos/blob/main/evals/runs/20261128-retrieve-vs-search.md) has the per-slice results and caveats.
+
+!!! note "Supplying nothing when nothing fits"
+    A caller that should get no note when none fits can use `lithos_search(mode="semantic", threshold=...)`. In the same evaluation a floor of 0.35 separated answerable from unanswerable queries over one-sentence memories, but not over long knowledge notes, which score around 0.4 against most queries. Calibrate a floor on your own queries before relying on it.
+
 ## `lithos_retrieve`
 
-Cognitive retrieval: runs seven scouts in parallel, merges and reranks candidates, and writes an audit receipt. Returns `lithos_search`-compatible results plus LCMA-only metadata.
+Cognitive retrieval: the neighbourhood of a topic, not the answer (see [Search or retrieve?](#search-or-retrieve)). Runs seven scouts in parallel, merges and reranks candidates, and writes an audit receipt. Returns `lithos_search`-compatible results plus LCMA-only metadata.
 
 ```python
 lithos_retrieve(query: str, limit: int = 10,
@@ -22,7 +39,7 @@ lithos_retrieve(query: str, limit: int = 10,
 | `query` | string | Free-text query |
 | `limit` | int | Max results (default 10) |
 | `namespace_filter` | string[] | Restrict candidates to these LCMA namespaces. Since v0.6.0 the vector and lexical scouts rank inside the filtered set rather than filtering a global pool, so a small namespace is not crowded out. The same applies to `tags` and `path_prefix`. |
-| `agent_id` | string | Caller agent ID; used for `agent_private` access-scope gating |
+| `agent_id` | string | Caller agent ID; used for `agent_private` access-scope gating. Recorded on the receipt, so pass the ID you will complete the task with |
 | `task_id` | string | Enables `scout_task_context`, `task`-scope gating, and working-memory upserts. A unique ≥6-char prefix of an existing task resolves; other values are used as free-form correlation keys. |
 | `surface_conflicts` | bool | Recorded in the receipt (contradiction surfacing activates in a later MVP) |
 | `max_context_nodes` | int | Phase B seed size (default: `limit`) |
@@ -56,7 +73,7 @@ lithos_retrieve(query: str, limit: int = 10,
 - `reasons` / `scouts` / `salience` / `usage_score` are LCMA-only additive fields: `salience` is the stored learned utility, `usage_score` the live non-decaying popularity signal (retrieval frequency + recency); both feed reranking.
 - `degraded` / `failed_scouts` are **always present**: `failed_scouts` lists any scouts whose backend raised (one bad backend degrades rather than kills the retrieve); `degraded` is `true` when non-empty. This lets a caller distinguish partial results from a genuinely empty corpus.
 
-**Receipts:** every call writes a receipt row (`receipt_id`) recording the query, scouts fired, candidates considered, and final nodes. Pass the `receipt_id` back to [`lithos_task_complete`](tasks.md#lithos_task_complete) with `cited_nodes`/`misleading_nodes` to close the reinforcement loop — retrieval learns which notes actually helped.
+**Receipts:** every call writes a receipt row (`receipt_id`) recording the query, scouts fired, candidates considered, and final nodes. Pass the `receipt_id` back to [`lithos_task_complete`](tasks.md#lithos_task_complete) with `cited_nodes`/`misleading_nodes` to close the reinforcement loop. Without a `receipt_id`, completion uses the task's latest receipt whose `agent_id` matches the completing agent. Feedback counts only for notes in that receipt, so a note found only through `lithos_search` cannot be cited: to give feedback on a task where you searched for the answer, also call `lithos_retrieve(query=..., task_id=..., agent_id=...)` on the topic.
 
 **Working memory:** when `task_id` is set, each result is upserted into working memory keyed on `(task_id, node_id)`, tracking activation counts across the task.
 
