@@ -72,7 +72,7 @@ Lithos maintains two parallel indices:
 
 The default `lithos_search` mode is **hybrid** — it fuses both using Reciprocal Rank Fusion (RRF), giving the precision of BM25 with the recall of semantic search.
 
-On top of both sits **LCMA cognitive retrieval** (`lithos_retrieve`): parallel scouts, reranking by learned salience and usage, and an audit receipt per call. When agents complete tasks and report which notes were useful, salience updates — retrieval literally learns which notes help. See [Retrieval Tools](../mcp-tools/retrieval.md).
+On top of both sits **LCMA cognitive retrieval** (`lithos_retrieve`): parallel scouts, reranking by learned salience and usage, and an audit receipt per call. When agents complete tasks and report which retrieved notes were useful, salience updates and later retrieves rerank with it. Use `lithos_search` to find the answer and `lithos_retrieve` for what surrounds it: hybrid search ranked best in a labelled evaluation. See [Search or retrieve?](../mcp-tools/retrieval.md#search-or-retrieve).
 
 ### Agents
 

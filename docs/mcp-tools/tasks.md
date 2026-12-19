@@ -174,9 +174,9 @@ lithos_task_complete(task_id: str, agent: str, outcome: str | None = None,
 | Name | Type | Description |
 |------|------|-------------|
 | `outcome` | string | Free-text completion summary, persisted on the row and in the `task.completed` event |
-| `cited_nodes` | string[] | Note IDs from a [`lithos_retrieve`](retrieval.md#lithos_retrieve) that were genuinely useful — boosts their salience |
+| `cited_nodes` | string[] | Note IDs from the bound [`lithos_retrieve`](retrieval.md#lithos_retrieve) receipt that were genuinely useful — boosts their salience. IDs outside the receipt are dropped, so notes found only through `lithos_search` can't be cited |
 | `misleading_nodes` | string[] | Note IDs that misled — penalizes their salience |
-| `receipt_id` | string | Bind feedback to a specific retrieve receipt (default: the latest for this `(task_id, agent)`) |
+| `receipt_id` | string | Bind feedback to a specific retrieve receipt (default: the task's latest receipt whose retrieve `agent_id` equals `agent`) |
 
 **Returns:** `{"success": true, "unblocked": ["…"], "task_id": "…", "title": "…", "updated_at": "…"}` — `unblocked` lists dependents this completion just made ready, so an orchestrator can pick them up without re-polling [`lithos_task_ready`](task-graph.md#lithos_task_ready). Errors: `task_not_found` (missing or not open), `receipt_not_found`.
 

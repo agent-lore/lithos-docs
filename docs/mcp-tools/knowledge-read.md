@@ -31,7 +31,7 @@ lithos_read(id: str | None = None, path: str | None = None,
 
 ## `lithos_search`
 
-Unified search across the knowledge base.
+Search across the knowledge base: the default way to find knowledge. Hybrid mode ranked above semantic-only search and `lithos_retrieve` in a labelled evaluation; see [Search or retrieve?](retrieval.md#search-or-retrieve).
 
 ```python
 lithos_search(query: str, limit: int = 10, mode: str = "hybrid",
@@ -77,6 +77,7 @@ lithos_search(query: str, limit: int = 10, mode: str = "hybrid",
 - Entity names are indexed in Tantivy and included in the default query fields — query terms matching a document's entities boost its ranking.
 - Invalid `mode` → `{status: "error", code: "invalid_mode", message}`.
 - Every returned document is recorded in the read-access audit log.
+- Search does not apply LCMA `access_scope` gating, record retrieval for salience, or write a receipt, so [task-completion feedback](tasks.md#lithos_task_complete) cannot cite its results. `access_scope` is advisory, not a security boundary.
 
 ---
 

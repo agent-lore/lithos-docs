@@ -37,7 +37,7 @@ Every knowledge item is a plain `.md` file compatible with Obsidian. Your agents
 <div class="icon">🔍</div>
 **Hybrid search**
 
-Tantivy full-text BM25 + ChromaDB semantic vectors, fused with Reciprocal Rank Fusion (RRF) — plus LCMA cognitive retrieval that learns which notes actually help.
+Tantivy full-text BM25 + ChromaDB semantic vectors, fused with Reciprocal Rank Fusion (RRF) — plus LCMA retrieval for what surrounds a topic, reranked by feedback from completed tasks.
 </div>
 
 <div class="feature-card" markdown>

@@ -140,14 +140,14 @@ rel["provenance"]["derived"]   # what was built on it
 
 ## Retrieval That Learns
 
-Beyond search, Lithos keeps per-note **cognitive state**: a salience score, retrieval counts, and penalty counters (in `stats.db`). The loop:
+Beyond search, Lithos keeps per-note **cognitive state**: a salience score, retrieval counts, and penalty counters (in `stats.db`). The loop runs on `lithos_retrieve` receipts, so an agent that finds its answer with `lithos_search` and wants to give feedback also retrieves on the topic:
 
-1. `lithos_retrieve(query=..., task_id=...)` returns ranked results **and** a `receipt_id` recording exactly which notes were surfaced.
+1. `lithos_retrieve(query=..., task_id=..., agent_id=...)` returns ranked results **and** a `receipt_id` recording exactly which notes were surfaced.
 2. The agent does the work.
-3. `lithos_task_complete(..., cited_nodes=[...], misleading_nodes=[...])` reports which surfaced notes genuinely helped or misled.
+3. `lithos_task_complete(..., cited_nodes=[...], misleading_nodes=[...])` reports which surfaced notes genuinely helped or misled. Notes outside the receipt are ignored.
 4. Salience updates: cited notes get boosted, misleading notes penalized (three misleading marks quarantines a note), surfaced-but-ignored notes decay mildly. Unused notes decay slowly toward a floor.
 
-Future retrievals rerank with the updated salience plus a non-decaying usage signal — the knowledge base gets better at answering *because it's used*. Inspect any note's state with [`lithos_node_stats`](../mcp-tools/retrieval.md#lithos_node_stats).
+Future retrievals rerank with the updated salience plus a non-decaying usage signal. Inspect any note's state with [`lithos_node_stats`](../mcp-tools/retrieval.md#lithos_node_stats).
 
 ---
 

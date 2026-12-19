@@ -83,7 +83,7 @@ results = lithos_search(query="asyncio gather concurrent")
 }
 ```
 
-When quality matters more than speed, use `lithos_retrieve(query=...)` instead — it runs multi-scout cognitive retrieval with reranking. See [Retrieval Tools](../mcp-tools/retrieval.md).
+Hybrid `lithos_search` is the way to find knowledge: in a labelled evaluation it ranked above both semantic-only search and `lithos_retrieve`. Use `lithos_retrieve(query=...)` when you want what surrounds a topic (associated notes, provenance, task context) rather than the answer. See [Search or retrieve?](../mcp-tools/retrieval.md#search-or-retrieve).
 
 ---
 
