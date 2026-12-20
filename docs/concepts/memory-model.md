@@ -244,5 +244,7 @@ Every knowledge item has two identifiers:
 
 Every id parameter also accepts an unambiguous **short prefix** (≥6 chars) — see [Envelopes, Errors & IDs](envelopes.md#short-id-prefixes).
 
+**A note without an `id`** — one created in Obsidian, say — is indexed under an id derived from its path *(since v0.7.0)*: a UUIDv5 of its path relative to `knowledge/`. Before 0.7.0 the startup scan skipped such notes and the watcher gave them a new random id on every change. A path-derived id changes when the file is renamed, so it becomes permanent only when it is written to the frontmatter: any Lithos write to the note does that, and so does `lithos validate --fix`.
+
 !!! tip
     Always use `id` when referencing documents programmatically. Paths can change if you rename a file in Obsidian; the `id` in the frontmatter is stable (and Lithos preserves it across on-disk renames).

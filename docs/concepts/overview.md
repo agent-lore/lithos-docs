@@ -76,7 +76,7 @@ On top of both sits **LCMA cognitive retrieval** (`lithos_retrieve`): parallel s
 
 ### Agents
 
-Any agent that talks to Lithos is **auto-registered** on first use. Agents are identified by free-form string IDs (e.g., `"research-agent"`, `"claude-code"`). Optional registration with `lithos_agent_register` attaches a display name, type, and metadata.
+An agent **registers** once with `lithos_agent_register`, which also attaches a display name, type and metadata, and then reuses its id. Ids are kebab-case (e.g., `"research-agent"`, `"claude-code"`). Since v0.7.0 a write under an id that was never registered is refused with `agent_not_registered`, so a typo can't become a new agent; see [Agent ids on writes](../mcp-tools/agents-findings.md#agent-ids-on-writes).
 
 ### Coordination
 
@@ -97,7 +97,7 @@ Lithos deliberately stores everything as Obsidian-compatible Markdown. This mean
 
 - **Obsidian is the human UI** — open your data directory in Obsidian to browse, visualise the graph, and edit notes
 - **Wiki-links are first-class** — `[[note-title]]` links are parsed by Lithos and reflected in the graph API
-- **External edits are safe** — the file watcher picks up Obsidian saves and renames and re-indexes incrementally
+- **External edits are safe** — the file watcher picks up Obsidian saves and renames and re-indexes incrementally. Since v0.7.0 that includes a git pull: git replaces a changed file by deleting and re-creating it, and the watcher treats a deletion whose file is back on disk as an update (before, it deleted the note)
 - **No opaque formats** — your knowledge is not locked into a proprietary database
 
 !!! tip

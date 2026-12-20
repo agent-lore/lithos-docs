@@ -83,8 +83,14 @@ lithos_retrieve(query: str, limit: int = 10,
 
 Check the knowledge base for a fresh cached answer before performing expensive research.
 
+It asks one of two questions *(since v0.7.0)*:
+
+- **With `source_url`: is a note from this URL stored?** An identity check against the URL index only. A URL miss is a clean miss unless you pass `semantic_fallback=True`.
+- **Without `source_url`: does a note about this exist?** A search by meaning that keeps only candidates with cosine similarity of at least `min_similarity`.
+
 ```python
-lithos_cache_lookup(query: str, source_url: str | None = None,
+lithos_cache_lookup(query: str | None = None, source_url: str | None = None,
+                    semantic_fallback: bool = False, min_similarity: float = 0.7,
                     max_age_hours: float | None = None,
                     min_confidence: float = 0.5, limit: int = 3,
                     tags: list[str] | None = None)
@@ -92,6 +98,48 @@ lithos_cache_lookup(query: str, source_url: str | None = None,
 
 | Name | Type | Description |
 |------|------|-------------|
+| `query` | string | Natural-language query for semantic matching. Required unless `source_url` is given, and always required with `semantic_fallback` |
+| `source_url` | string | Exact URL to look up in the normalized URL index; a blank string counts as absent |
+| `semantic_fallback` | bool | *(since v0.7.0)* When no note from `source_url` is stored (or none passes `tags`), also search by `query` (default false). Ignored without `source_url` |
+| `min_similarity` | float | *(since v0.7.0)* Minimum cosine similarity (0–1) for a semantic match (default 0.7) |
+| `max_age_hours` | float | Reject documents older than N hours (by `updated_at`) |
+| `min_confidence` | float | Minimum confidence score (default 0.5) |
+| `limit` | int | Max candidates to evaluate (default 3) |
+| `tags` | string[] | Filter by tags |
+
+**Returns (hit):**
+
+```json
+{
+  "hit": true,
+  "document": {"id": "…", "title": "…", "content": "…", "source_url": "…",
+               "confidence": 0.9, "updated_at": "…", "expires_at": "…", "tags": ["…"]},
+  "stale_exists": false,
+  "stale_id": null,
+  "match": "semantic",
+  "score": 0.83
+}
+```
+
+**Returns (miss):** `{"hit": false, "document": null, "stale_exists": <bool>, "stale_id": <id|null>, "match": …, "score": …}` — when every candidate failed only on staleness, `stale_id` names the stale document so you can refresh it instead of writing a new one.
+
+**`match` and `score`** *(since v0.7.0)* are on every non-error response. `match` says how the hit or stale candidate was found: `"source_url"` (the same source), `"semantic"` (a similar note, not necessarily the same source) or `null` on a clean miss. `score` is the cosine similarity of a semantic match, else `null`.
+
+!!! warning "Check `match` before you update a hit"
+    Treat a hit as a duplicate, or update `stale_id` in place, only when `match` is `"source_url"` or you have confirmed the note covers the same thing. A semantic match at 0.7 is a related note, not necessarily the same one.
+
+**Errors:** `{status: "error", code: "invalid_input" | "search_backend_error", message}`. `invalid_input` covers a missing `query` (with no `source_url`, or with `semantic_fallback`), `min_similarity` or `min_confidence` outside [0, 1], a non-positive `max_age_hours` and `limit` < 1.
+
+**Evaluation pipeline:**
+
+1. **URL path.** With `source_url`, an exact lookup in the URL index, filtered by `tags`. A match is the only candidate (`match = "source_url"`), even if it is then rejected as stale or low-confidence. Only when no note from the URL passes the tag filter does the lookup go on to step 2, and only with `semantic_fallback`; otherwise it is a clean miss.
+2. **Semantic path.** Without `source_url` (or on a URL miss with `semantic_fallback`), a semantic search at `min_similarity` returns up to `limit` candidates (`match = "semantic"`).
+3. **Candidate checks**, in order: confidence → staleness (`expires_at`) → `max_age_hours`. The hit is the highest-confidence passing candidate; ties go to the more similar one.
+
+!!! note "Before v0.7.0"
+    A `source_url` miss fell back to a semantic search with no similarity floor, so the nearest note of any kind came back as `hit: true`, and the response did not say how it matched.
+
+------|------|-------------|
 | `query` | string | Natural-language query for semantic matching |
 | `source_url` | string | Exact URL to check first (fast path) |
 | `max_age_hours` | float | Reject documents older than N hours (by `updated_at`) |

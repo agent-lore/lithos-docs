@@ -15,7 +15,7 @@ Unlike every other tool family, the write path reports contract-level outcomes w
 | `slug_collision` | `existing_id` | A different document already owns this slug |
 | `path_collision` | `existing_id` | Another document already owns the requested `.md` file path |
 | `version_conflict` | `current_version` | `expected_version` did not match — re-read, merge, retry |
-| `error` | `code`, `message` | Fallback (`code: "note_not_found"` for an unknown `id`; `code: "internal_error"` for unexpected failures) |
+| `error` | `code`, `message` | Fallback (`code: "note_not_found"` for an unknown `id`; `code: "internal_error"` for unexpected failures), and a refused agent id (`agent_not_registered`, `agent_id_case_mismatch`, `invalid_agent_id`, since v0.7.0; see [Agent id refusals](../concepts/envelopes.md#agent-id-refusals)) |
 
 ---
 
@@ -45,7 +45,7 @@ lithos_write(
 |------|------|-------------|
 | `title` | string | Title of the knowledge item |
 | `content` | string | Markdown content (without frontmatter) |
-| `agent` | string | Your agent identifier |
+| `agent` | string | Your registered agent id (checked since v0.7.0; see [Agent ids on writes](agents-findings.md#agent-ids-on-writes)) |
 
 **Identity & metadata:**
 
@@ -149,7 +149,7 @@ lithos_delete(id: str, agent: str)
 | Name | Type | Description |
 |------|------|-------------|
 | `id` | string | UUID (or unambiguous ≥6-char prefix) of the note to delete |
-| `agent` | string | Agent performing the deletion (audit trail + auto-registration) |
+| `agent` | string | Registered agent id performing the deletion (audit trail) |
 
 **Returns:**
 

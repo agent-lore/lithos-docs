@@ -2,8 +2,8 @@
 
 Lithos exposes **39 MCP tools**. All tools are available on every transport: stdio, StreamableHTTP (`POST /mcp`), and legacy SSE (`GET /sse`).
 
-!!! info "v0.5.0"
-    This reference reflects **v0.6.0** plus any changes shipped on `main` since the tag (marked "unreleased" where relevant). 0.6.0 added `lithos_task_edge_delete` and made scoped searches rank inside the scope; 0.5.0 added `lithos_agent_archive` and tightened error codes for unknown ids (see [Short ID Prefixes](#short-id-prefixes)); the 0.4.0 release made one breaking change: every tool **failure** uses the canonical error envelope described [below](#error-envelope). None were removed.
+!!! info "v0.7.0"
+    This reference reflects **v0.7.0** plus any changes shipped on `main` since the tag (marked "unreleased" where relevant). 0.7.0 added no tools but checks the agent id on every write: register with `lithos_agent_register` before your first write (see [Agent ids on writes](agents-findings.md#agent-ids-on-writes)); it also made `lithos_cache_lookup` stop returning unrelated notes. 0.6.0 added `lithos_task_edge_delete` and made scoped searches rank inside the scope; 0.5.0 added `lithos_agent_archive` and tightened error codes for unknown ids (see [Short ID Prefixes](#short-id-prefixes)); the 0.4.0 release made one breaking change: every tool **failure** uses the canonical error envelope described [below](#error-envelope). None were removed.
 
 ## Tool Categories
 
@@ -132,7 +132,8 @@ Since v0.4.0, every tool **failure** returns exactly this canonical envelope:
 
 - Branch on `code`, never parse `message`. Validation failures use the reserved code `invalid_input`.
 - Error envelopes carry **no `warnings` key** (0.4.0 change — stop reading it).
-- Some codes add documented extra keys after the three canonical ones (e.g. `ambiguous_id_prefix` adds `candidates`).
+- Some codes add documented extra keys after the three canonical ones (e.g. `ambiguous_id_prefix` adds `candidates`; the agent-id codes add `similar_ids`, `existing_id` or `suggested_id`).
+- A refused agent id is this envelope on every tool, `lithos_write` and `lithos_note_update` included *(since v0.7.0)*.
 
 !!! warning "Write-path exception"
     `lithos_write` and `lithos_note_update` report contract-level outcomes with the code as the **top-level `status`** (e.g. `status="slug_collision"`, `status="version_conflict"`, `status="invalid_input"`) and no separate `code` field, because these are *actionable outcomes* carrying payloads (`current_version`, `existing_id`, `duplicate_of`). See [Knowledge Write Tools](knowledge-write.md#status-envelope).
@@ -145,6 +146,10 @@ Since v0.4.0, every tool **failure** returns exactly this canonical envelope:
 | `doc_not_found` | `lithos_read`, `lithos_delete`, `lithos_related`, `lithos_node_stats` | Document with given ID/path does not exist |
 | `note_not_found` | `lithos_write` | Unknown `id` passed for an update |
 | `ambiguous_id_prefix` | any id-taking tool | A short id prefix matched more than one task/note; carries `candidates: [{id, title}]` (up to 5) |
+| `agent_not_registered` | every write that takes an agent id | *(since v0.7.0)* The id was never registered; carries `similar_ids`. Register it with `lithos_agent_register` ([details](agents-findings.md#agent-ids-on-writes)) |
+| `agent_id_case_mismatch` | every write that takes an agent id, `lithos_agent_register` | *(since v0.7.0)* The id differs only in case from a registered one; carries `existing_id` |
+| `invalid_agent_id` | every write that takes an agent id, `lithos_agent_register` | *(since v0.7.0)* The id is not kebab-case (lowercase letters, digits, hyphens; ≤ 64 chars); carries `suggested_id` or `existing_id` |
+| `agent_not_found` | `lithos_agent_archive` | No agent with that id |
 | `invalid_mode` | `lithos_search` | Unknown search mode |
 | `search_backend_error` | `lithos_list`, `lithos_cache_lookup` | A search backend failed executing the query |
 | `task_not_found` | all task tools | Task does not exist (including unknown 6–35-char prefixes on every task tool) |

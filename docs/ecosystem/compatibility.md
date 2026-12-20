@@ -6,10 +6,10 @@ The four projects version independently. This page records what each one needs f
 
 | Project | Documented from | Version on that branch | Release state |
 |---------|-----------------|------------------------|---------------|
-| Lithos | `main`, with "since vX.Y.Z, unreleased" admonitions where `main` is ahead of the latest tag | 0.6.0 | Tagged releases on GitHub, PyPI (`lithos-mcp`) and Docker Hub |
+| Lithos | `main`, with "since vX.Y.Z, unreleased" admonitions where `main` is ahead of the latest tag | 0.7.0 | Tagged releases on GitHub, PyPI (`lithos-mcp`) and Docker Hub |
 | Influx | `main` | 0.1.0 | No tagged release yet; stable in daily use |
 | Loom | `main` | 0.1.0 | No tagged release yet (only `eval/*` tags); under active development |
-| Lens | `main` | 0.5.0 | No tagged release yet; under active development |
+| Lens | `main` | 0.6.0 | No tagged release yet; under active development |
 
 The sibling sections are refreshed whenever their repos move: the Lens manual and the Loom per-command CLI pages are pulled straight from those repos at build time, and a weekly drift check fails when any imported file disappears upstream.
 
@@ -23,6 +23,9 @@ The sibling sections are refreshed whenever their repos move: the Lens manual an
 
 !!! tip "Upgrading Lithos"
     Upgrade Lithos first and keep the others on their current versions: every sibling tolerates a newer Lithos, none tolerates an older one than the row above. After a Lithos release, the [changelog](../changelog.md) lists breaking changes at the top of each section; check it against this table before upgrading a host that runs Loom.
+
+!!! note "Lithos 0.7.0 refuses writes by unregistered agent ids"
+    Influx, Loom and Lens register their agent ids with `lithos_agent_register` on `main`, so they work against 0.7.0 on a fresh install. An older build that never registered keeps working on a server whose registry already holds its ids (every id written before 0.7.0 is registered), and would be refused on a fresh one. See [Agent ids on writes](../mcp-tools/agents-findings.md#agent-ids-on-writes).
 
 ## What they need from each other
 
