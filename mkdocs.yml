@@ -144,6 +144,7 @@ nav:
     - CLI Reference: influx/cli.md
     - Operations: influx/operations.md
     - Runbook: influx/runbook.md
+    - Model Evals: influx/model-evals.md
     - Changelog: influx/changelog.md
   - Loom:
     - loom/index.md
@@ -164,6 +165,7 @@ nav:
       - develop converge-push: loom/cli/converge-push.md
       - develop resume: loom/cli/resume.md
       - develop brief-review: loom/cli/brief-review.md
+      - brief-reviews: loom/cli/brief-reviews.md
     - Changelog: loom/changelog.md
   - Lens:
     - lens/index.md

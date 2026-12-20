@@ -1,6 +1,6 @@
 # CLI Reference
 
-The `lithos-loom` binary is one [Typer](https://typer.tiangolo.com/) app. Every command accepts `--config / -c <path>` to bypass [config discovery](installation.md#configure); commands that emit data accept `--format / -f text|json`. Exit codes follow one convention: `0` success, `1` operational failure (Lithos unreachable, config failed to load, slug collision, partial import), `2` input validation failure (bad flag combination, unknown project, malformed input). Every command has `--help`.
+The `lithos-loom` binary is one [Typer](https://typer.tiangolo.com/) app. The daemon, `task`, `project`, `obsidian-sync` and `develop list` / `attach` / `dump` / `prune` commands accept `--config / -c <path>` to bypass [config discovery](installation.md#configure); the on-demand `develop` commands take `--config` without the short form, and the `eval` commands take neither. The listing commands accept `--format / -f text|json`; `brief-reviews` has `--json`, and the on-demand `develop` commands write their record to a file with `--json PATH`. Exit codes follow one convention: `0` success, `1` operational failure (Lithos unreachable, config failed to load, slug collision, partial import), `2` input validation failure (bad flag combination, unknown project, malformed input). The exceptions are documented with their commands: `run --dry-run` exits `2` when it cannot reach Lithos, and `drain` and `develop merge-gate` have codes of their own. An unreachable Lithos is always reported as one line naming the URL and the cause, never a traceback. Every command has `--help`.
 
 This page is the map. The commands marked **→ reference** have a full per-command page pulled from the Loom repo's `docs/cli/` at build time, so it cannot lag the code.
 
@@ -10,12 +10,13 @@ This page is the map. The commands marked **→ reference** have a full per-comm
 
 | Command | What it does |
 |---------|--------------|
-| `lithos-loom run [--dry-run]` | Start the daemon: pidfile lock, task-graph boot gate, orphan-container reap, then the supervisor and its children. `--dry-run` is shorthand for `validate-config --dry-run`. |
+| `lithos-loom run [--dry-run]` | Start the daemon: pidfile lock, orphan-container reap, the boot gate (register the agent id with Lithos, then probe the task graph), then the supervisor and its children. `--dry-run` is shorthand for `validate-config --dry-run`. |
 | `lithos-loom drain [--timeout S]` | Signal the running daemon to finish in-flight runs and exit — the restart that spends nothing. Exit `0` daemon gone, `1` nothing to signal, `2` timed out still draining. |
-| `lithos-loom doctor` | PASS / FAIL probes: vault writability, the Lithos task-graph extension (the same probe `run` gates on), and TOML projects vs Lithos project-context docs. |
+| `lithos-loom doctor` | PASS / FAIL probes: vault writability, agent id registration and the Lithos task-graph extension (the same two checks `run` gates on), and TOML projects vs Lithos project-context docs. |
 | `lithos-loom validate-config [--dry-run]` | Parse and typecheck the TOML; list projects, routes and subscriptions. `--dry-run` polls Lithos and shows, per open task, which route would claim it, which are `deferred (<reason>)`, plus orphan tasks and dead config. |
 | `lithos-loom config --show` | Print the merged effective config (confirms which file discovery picked). |
-| `lithos-loom gates [--shadow]` | Read-only inventory of every open gate: type, PR or escalation reason, waiting story, and health (`ok` / `orphan` / `malformed` / `waiter-gone` / `waiter-resolved`). `--shadow` reports the shadow auto-merge record instead. |
+| `lithos-loom gates [--shadow [--since <N>d|YYYY-MM-DD] [--project SLUG]]` | Read-only inventory of every open gate: type, PR or escalation reason, waiting story, and health (`ok` / `orphan` / `malformed` / `waiter-gone` / `waiter-resolved`). `--shadow` reports the shadow auto-merge record instead; `--since` and `--project` narrow that report and are refused without it. |
+| `lithos-loom brief-reviews [--project SLUG] [--since <N>d|YYYY-MM-DD] [--json]` | Read-only report over the brief-review records dispatch left on the stories (`metadata.brief_review`): what each pass drafted, how it settled, and what the operator did to each item. Not `develop brief-review`, which drafts an addendum. **→ reference:** [`brief-reviews`](cli/brief-reviews.md) |
 
 ---
 

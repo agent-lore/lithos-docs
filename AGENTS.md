@@ -27,7 +27,7 @@ LITHOS_DOCS_SOURCES_ROOT=~/projects/lithos/code .venv/bin/python scripts/sync_so
 
 ## Build-time imports (`sources.toml`)
 
-Material the source repos already maintain in end-user form is **imported at build time, never copied**: the Lens user manual and its screenshots (→ `docs/lens/manual.md`, `docs/lens/screenshots/`), Loom's per-command CLI pages (→ `docs/loom/cli/*.md`) and the Influx runbook (→ `docs/influx/runbook.md`). `scripts/sync_sources.py` reads `sources.toml`, fetches from each repo's `main` (or from sibling checkouts with `LITHOS_DOCS_SOURCES_ROOT`), rewrites relative links (to a co-imported file → relative; anything else → a GitHub blob URL), prepends a "pulled from upstream" admonition, and writes the gitignored destinations. To add an import: add an entry to `sources.toml`, add the destination to `.gitignore`, reference it from `mkdocs.yml`. The drift check asserts every destination is gitignored and still exists upstream. **Never hand-edit an imported file; fix it in its repo.**
+Material the source repos already maintain in end-user form is **imported at build time, never copied**: the Lens user manual and its screenshots (→ `docs/lens/manual.md`, `docs/lens/screenshots/`), Loom's per-command CLI pages (→ `docs/loom/cli/*.md`), and the Influx runbook and model-eval guide (→ `docs/influx/runbook.md`, `docs/influx/model-evals.md`). A directory import picks up new upstream files by itself, but a new page still needs a `nav` entry in `mkdocs.yml`: the build only notes an un-nav'd page at INFO level, so check the build output for "not included in the nav". `scripts/sync_sources.py` reads `sources.toml`, fetches from each repo's `main` (or from sibling checkouts with `LITHOS_DOCS_SOURCES_ROOT`), rewrites relative links (to a co-imported file → relative; anything else → a GitHub blob URL), prepends a "pulled from upstream" admonition, and writes the gitignored destinations. To add an import: add an entry to `sources.toml`, add the destination to `.gitignore`, reference it from `mkdocs.yml`. The drift check asserts every destination is gitignored and still exists upstream. **Never hand-edit an imported file; fix it in its repo.**
 
 ## Sources of truth
 
@@ -51,29 +51,31 @@ Never transcribe from memory or from this site's own older pages — go to the c
 
 | Topic | Source |
 |-------|--------|
-| Config fields and defaults | `src/influx/config.py` (`AppConfig` and section models); `influx.example.toml` is the annotated template but **omits `[lithos]`** |
-| CLI commands, options, exit codes | `src/influx/main.py` (argparse; `EXIT_*` constants) — the README's list lags (no `migrate-notes`) |
+| Config fields and defaults | `src/influx/config.py` (`AppConfig` and section models); `influx.example.toml` is the annotated template |
+| CLI commands, options, exit codes | `src/influx/main.py` (argparse; `EXIT_*` constants); the model-eval harness is separate, `evals/__main__.py` |
 | Admin HTTP API | `src/influx/http_api.py`; `docs/SPECIFICATION.md` §5 |
 | Pipeline stages, note format, Lithos write handling, repair sweep | `docs/SPECIFICATION.md` §6–§11; `src/influx/run.py`, `cascade.py`, `lithos_client.py`, `note_merge.py`, `repair.py` |
 | Inbox contract | `docs/plans/inbox.md`; `docs/adr/0002-inbox-submitter-overrides.md`; `src/influx/inbox.py`, `inbox_overrides.py`; the `influx-inbox` skill in lithos `agent-skills/plugins/influx-inbox/` |
 | Metrics, telemetry env vars | `docs/SPECIFICATION.md` §13; `src/influx/metrics.py`, `telemetry.py` — the `[telemetry]` TOML section is validated but **not** what wires exporters; `INFLUX_OTEL_*` env vars are |
 | Notifications | `docs/SPECIFICATION.md` §12; `src/influx/notifications.py`; `docs/AGENT_ZERO_RFC.md` |
 | Docker | `docker/docker-compose.yml`, `docker/.env.example`, `docker/run.sh` — compose does not pass `LITHOS_URL`; the URL must be in `/data/influx.toml` |
-| Runbook | `docs/operations/runbook.md` — imported |
+| Runbook, model-eval guide | `docs/operations/runbook.md`, `docs/operations/model-evals.md` — imported |
+| Lithos tools Influx needs | `src/influx/lithos_client.py`; `REQUIRED_LCMA_TOOLS` in `src/influx/probes.py`; `verify_cache_hit` in `src/influx/dedup.py` (needs `match` from Lithos 0.7.0) |
 
 ### Loom (`lithos-loom` repo)
 
 | Topic | Source |
 |-------|--------|
 | Architecture, projection rules, finding prefixes, Lithos prerequisites | `docs/SPECIFICATION.md` §2, §6–§8, §10 (414 KB, very long lines — grep it) |
-| Config fields + defaults | `src/lithos_loom/config.py` dataclasses; `examples/lithos-loom.toml`; spec §3.1 lags (`pr_merge_poll_enabled`, `default_review_profile` missing there) |
-| CLI | **Typer**, not Click: `src/lithos_loom/main.py` + `src/lithos_loom/cli/{task,project,obsidian_sync,develop}.py` + `src/lithos_loom/evals/*/cli*.py`; the README's subcommand table is incomplete |
+| Config fields + defaults | `src/lithos_loom/config.py` dataclasses; `examples/lithos-loom.toml`; spec §3.1 |
+| CLI | **Typer**, not Click: `src/lithos_loom/main.py` + `src/lithos_loom/cli/{task,project,obsidian_sync,develop}.py` + `src/lithos_loom/evals/*/cli*.py`; top-level commands (`gates`, `brief-reviews`, …) are in `main.py` |
 | Per-command reference | `docs/cli/*.md` — imported |
 | Plugin contract / `result.json` | spec §5; `docs/result-schema.json`; `src/lithos_loom/gates.py` (`ESCALATION_REASONS`) — spec §9.2 is older than §5.3 where they disagree |
 | story-develop settings | spec §5.5; `src/lithos_loom/plugins/story_develop/{settings_resolver,profiles,personas,model_policy}.py` |
 | Obsidian macros | `docs/macros/README.md` |
 | Decisions as behaviour | `docs/adr/0001`–`0012` |
-| Known stale spec text | §12 still lists the GitHub watcher as unimplemented and §1.2 denies plugin bodies exist — both shipped; `prd-decompose` **is** still a stub |
+| Not implemented | spec §12; `prd-decompose` is still a stub, and cost is metered for claude agents only |
+| Agent ids Loom writes under | `src/lithos_loom/agent_ids.py`; the `agent_registration` check in `doctor.py` |
 
 ### Lens (`lithos-lens` repo)
 
@@ -82,7 +84,7 @@ Never transcribe from memory or from this site's own older pages — go to the c
 | User-facing behaviour | `docs/user-manual/manual.md` — imported; regenerated in that repo with `/regen-manual` (must be re-run after UI milestones; check `git log -- docs/user-manual` against recent commits) |
 | Routes / views | `src/lithos_lens/*_routes.py`, `web.py`; templates under `src/lithos_lens/templates/` |
 | Config | `lithos-lens.example.toml` (complete, annotated); `src/lithos_lens/config_schema.py`; env overrides in `config_env.py` |
-| Write actions and the operator identity | `src/lithos_lens/operator.py`, `write_guards.py`, `write_routes.py`; `docs/prd/t3-curated-write-actions.md` — the README still says Lens is read-only; it is not |
+| Write actions and the operator identity | `src/lithos_lens/operator.py`, `write_guards.py`, `write_routes.py`; `docs/prd/t3-curated-write-actions.md`; relevance feedback on Influx notes in `note_feedback.py`, `feedback_routes.py` |
 | Lithos tool surface Lens was built against | `tests/contracts/_tools_snapshot.json` |
 | Docker | `docker/docker-compose.yml`, `docker/.env.example`, `docker/run.sh` |
 
@@ -91,7 +93,7 @@ Never transcribe from memory or from this site's own older pages — go to the c
 | Area | Files |
 |------|-------|
 | Ecosystem | `docs/index.md` (home: Lithos hero + the four project cards), `docs/ecosystem/index.md` (how they fit), `docs/ecosystem/compatibility.md` (versions documented, minimum Lithos per sibling) |
-| Influx | `docs/influx/` — index, getting-started, configuration, pipeline, inbox, cli, operations, changelog (+ imported `runbook.md`) |
+| Influx | `docs/influx/` — index, getting-started, configuration, pipeline, inbox, cli, operations, changelog (+ imported `runbook.md`, `model-evals.md`) |
 | Loom | `docs/loom/` — index, installation, concepts, story-develop, obsidian-bridge, github-watcher, cli overview, changelog (+ imported `cli/*.md`) |
 | Lens | `docs/lens/` — index, changelog (+ imported `manual.md`, `screenshots/`) |
 | Tool reference | `docs/mcp-tools/` — 8 category pages: `knowledge-write` (write/note_update/delete), `knowledge-read` (read/search/list/tags/related), `retrieval` (retrieve/cache_lookup/node_stats), `graph-edges` (edge_upsert/edge_list/conflict_resolve), `tasks` (11 lifecycle tools), `task-graph` (7 graph tools + gates), `agents-findings`, `system` (stats + HTTP endpoints). A new tool goes in its category page **and** the tables in `mcp-tools/index.md`. |

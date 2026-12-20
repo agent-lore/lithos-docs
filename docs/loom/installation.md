@@ -49,7 +49,7 @@ Loom reads **one TOML file per process**. Discovery order:
 2. If `LITHOS_LOOM_ENVIRONMENT=<env>` is set: `config.<env>.toml` in `./` then `$XDG_CONFIG_HOME/lithos-loom/` (default `~/.config/lithos-loom/`).
 3. Otherwise `config.toml` in the same two locations.
 
-`--config / -c <path>` on any command overrides all three. `python-dotenv` loads a `.env` from the current directory at startup; `LITHOS_URL` set in the environment overrides `[orchestrator].lithos_url`.
+`--config <path>` overrides all three (`-c` for short on every command except the on-demand `develop` ones; the `eval` commands read no config). `python-dotenv` loads a `.env` from the current directory at startup; `LITHOS_URL` set in the environment overrides `[orchestrator].lithos_url`.
 
 ```bash
 mkdir -p ~/.config/lithos-loom
@@ -61,7 +61,7 @@ A minimal route-runner host — one project, the shipped `story-develop` route, 
 
 ```toml
 [orchestrator]
-agent_id   = "lithos-orchestrator-<host>"   # claim attribution; unique per host
+agent_id   = "lithos-orchestrator-<host>"   # claim attribution; unique per host; see the rule below
 lithos_url = "http://localhost:8765"
 work_dir   = "/tmp/lithos-loom"             # per-task staging tree + pidfile
 
@@ -81,6 +81,9 @@ tags = ["trigger:story-develop"]
 claude = "opus"
 codex  = "gpt-5.4"
 ```
+
+!!! note "`agent_id` must be an id Lithos accepts"
+    Lowercase letters, digits and hyphens, starting and ending with a letter or digit, **at most 56 characters**: Lithos caps an agent id at 64, and `develop deliver` also claims as `<agent_id>-deliver`. A value that breaks the rule (a hostname with dots or capitals, say) fails the config load. Loom registers each id it writes under before its first write — the configured id, `<agent_id>-deliver` and the plugin's `lithos-loom-story-develop` — which Lithos 0.7.0 requires.
 
 The annotated example at [`examples/lithos-loom.toml`](https://github.com/agent-lore/lithos-loom/blob/main/examples/lithos-loom.toml) covers every block (`[obsidian_sync]`, `[github_watcher]`, `[[subscriptions]]`, `[notifications]`); the full reference is [`docs/SPECIFICATION.md` §3.1](https://github.com/agent-lore/lithos-loom/blob/main/docs/SPECIFICATION.md). The config dataclasses in [`src/lithos_loom/config.py`](https://github.com/agent-lore/lithos-loom/blob/main/src/lithos_loom/config.py) are the complete field list.
 
@@ -102,6 +105,7 @@ uv run lithos-loom doctor
 | Check | What it probes |
 |-------|----------------|
 | Vault (`vault_path_exists`, `_lithos/` creatable, write+read round-trip) | Skipped with a note when `[obsidian_sync]` is absent |
+| `agent_registration` | Registers `[orchestrator].agent_id` with Lithos (`lithos_agent_register`, type `orchestrator`). When Lithos refuses the id, the task-graph probe is skipped, because every write it makes would be refused too. **Gates `run`.** |
 | `task_graph_extension` | Creates throwaway probe tasks and asserts `blocks` edges, cancelled-blocker semantics, `task_type` / `lithos_task_spawn` and `pr` gate readiness behave. **The same probe gates `run`.** |
 | Projects | Every TOML `[projects.<slug>]` has a `project-context` doc at `projects/<slug>/` in Lithos |
 
@@ -113,7 +117,7 @@ uv run lithos-loom doctor
 uv run lithos-loom run
 ```
 
-`run` claims `<work_dir>/supervisor.pid` under an exclusive lock (one daemon per work dir), runs the task-graph boot gate against Lithos and refuses to start if the server is unreachable or incompatible, reaps containers a previous daemon left behind, then forks the children your config enables. It stays in the foreground; use `tmux`, `nohup` or a `systemd --user` unit for background operation.
+`run` claims `<work_dir>/supervisor.pid` under an exclusive lock (one daemon per work dir), reaps containers a previous daemon left behind, runs the boot gate against Lithos (agent id registration, then the task-graph probe) and refuses to start if the server is unreachable, refuses the agent id or lacks the task graph, then forks the children your config enables. It stays in the foreground; use `tmux`, `nohup` or a `systemd --user` unit for background operation.
 
 | Signal | Effect |
 |--------|--------|

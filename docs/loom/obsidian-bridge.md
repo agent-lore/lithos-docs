@@ -15,7 +15,7 @@ include_blocked      = true   # false hides tasks Lithos reports as blocked
 exclude_tags         = []     # e.g. ["influx:run", "influx:backfill"]
 ```
 
-The block only spawns the child. Each behaviour is a `[[subscriptions]]` stanza naming an action — the example config in the repo has them all, commented out:
+The block only spawns the child. Each behaviour is a `[[subscriptions]]` stanza naming an action. The example config in the repo carries commented-out stanzas for five of the eight — the two projections, `project-context-projection`, `note-push` and `task-archive`; the three push-back actions (`obsidian-status-transition`, `obsidian-priority-changed`, `obsidian-due-date-changed`) are not in it and need a stanza each, with `on` set to the event in the table:
 
 | Action | Events | Effect |
 |--------|--------|--------|
@@ -28,7 +28,7 @@ The block only spawns the child. Each behaviour is a `[[subscriptions]]` stanza 
 | `note-push` | `obsidian.note.modified` | `lithos_write(id, body, expected_version)`; conflicts go to `_lithos/conflicts/` |
 | `task-archive` | `lithos.task.completed` / `cancelled` | Appends the resolved line to `<projects_dir>/<slug>/<slug>-done.md` |
 
-`note-push` needs `project-context-projection` (it seeds the body-hash baselines) and `task-archive` needs `obsidian-projection` (it only archives tasks the operator saw); the daemon warns at startup if either pairing is missing.
+`note-push` needs `project-context-projection` (it seeds the body-hash baselines) and `task-archive` needs `obsidian-projection` (it only archives tasks the operator saw); the daemon warns at startup if either pairing is missing. It also warns when a push-back action is configured without `obsidian-projection`: the handler loads but never fires, because the projection is what records the baseline an edit is compared against.
 
 ---
 

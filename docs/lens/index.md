@@ -1,9 +1,9 @@
 # Lithos Lens
 
-**Lens** is the web UI for the Lithos ecosystem: a local FastAPI application that shows you the tasks agents are working on, the dependency graph between them, the findings they post, and the knowledge notes and typed edges Lithos holds — all updating live from Lithos's event stream. Reading never changes anything; a small set of curated write actions (create a task, cancel, reopen, add a dependency, proceed past a gate) is offered once you choose an operator identity.
+**Lens** is the web UI for the Lithos ecosystem: a local FastAPI application that shows you the tasks agents are working on, the dependency graph between them, the findings they post, and the knowledge notes and typed edges Lithos holds — all updating live from Lithos's event stream. Reading never changes anything; a small set of curated write actions (create a task, cancel, reopen, add a dependency, proceed past a gate, mark an Influx-ingested note interesting or not) is offered once you choose an operator identity.
 
 !!! warning "Status: pre-release, under active development, documents `main`"
-    Lens has no tagged release yet (package version 0.5.0) and new views land week to week. These pages describe the current `main` branch of [agent-lore/lithos-lens](https://github.com/agent-lore/lithos-lens). The [user manual](manual.md) is regenerated from the live UI in that repo and pulled into this site at build time, so it cannot lag it.
+    Lens has no tagged release yet (package version 0.6.0) and new views land week to week. These pages describe the current `main` branch of [agent-lore/lithos-lens](https://github.com/agent-lore/lithos-lens). The [user manual](manual.md) is regenerated from the live UI in that repo and pulled into this site at build time, so it cannot lag it.
 
 ## What it shows
 
@@ -12,7 +12,8 @@
 | Tasks dashboard | `/tasks` | Every task grouped into needs-attention, gates, in progress, ready, blocked, completed and cancelled; epic and project strips; filters held in the URL; live updates |
 | Dependency graph | `/tasks/graph` | One project's or epic's blocking structure as a canvas and as text, with cycles, ghosts and the longest blocking chain |
 | Task detail | `/tasks/{id}` | Description, nearby graph, dependencies, provenance, metadata, claims and the finding timeline |
-| Knowledge | `/knowledge` | Search with namespace facets, the tag index, note pages |
+| Knowledge | `/knowledge` | Your notes and recent intake, search with namespace facets, the tag index (`/knowledge/tags`), and 👍 / 👎 relevance feedback on notes Influx ingested |
+| Note | `/note/{id}` | The rendered note with its chips, back-links and typed edges, a link to the original source, and why an article body is missing when Influx could not archive it |
 | Knowledge graph | `/knowledge/graph` | Typed edges between notes by namespace or edge type, with node and edge panels and a full-page canvas |
 | Operator | `/operator` | Choose the identity your write actions are recorded under |
 
@@ -21,7 +22,7 @@ The [user manual](manual.md) walks through each of these with screenshots.
 ## Requirements
 
 - Python 3.12 and [uv](https://docs.astral.sh/uv/)
-- A reachable Lithos server: Lens talks MCP over the legacy `/sse` endpoint and subscribes to `GET /events`
+- A reachable Lithos server: Lens talks MCP over the legacy `/sse` endpoint and subscribes to `GET /events`. Lens registers each operator identity with Lithos (type `human`) before its first write, which Lithos 0.7.0 requires of every writer
 - A browser; Lens is a server-rendered site with small HTMX fragments and a Cytoscape canvas for the graphs
 
 ## Install and run
@@ -56,10 +57,10 @@ Lens reads one TOML file. The annotated template [`lithos-lens.example.toml`](ht
 |---------|---------|
 | `[lithos-lens]` | `environment` (the badge in the header) and `greeting` |
 | `[lithos-lens.lithos]` | `url`, `mcp_sse_path`, `sse_events_path`, and the `agent_id` Lens registers itself under |
-| `[lithos-lens.tasks]` | board caps and windows, the description preview budget, and the needs-attention thresholds (gate waiting hours, claim expiring minutes, stale-open days, unclaimed-ready minutes) |
+| `[lithos-lens.tasks]` | board caps and windows, the description preview budget, `epic_cache_ttl_s` (how long the epic strip reuses an epic's subtree; default 600 s, `0` turns the cache off), and the needs-attention thresholds (gate waiting hours, claim expiring minutes, stale-open days, unclaimed-ready minutes) |
 | `[lithos-lens.knowledge]` / `[lithos-lens.graph]` | search and list limits, graph node caps, edge-table TTL, default depth and minimum weight |
-| `[lithos-lens.writes]` | `default_operator` for a single-operator install and `confirm_cancel` |
-| `[lithos-lens.events]`, `[lithos-lens.llm]`, `[lithos-lens.telemetry]`, `[lithos-lens.logging]`, `[lithos-lens.storage]` | live updates, the optional summarisation helper (disabled by default), OTLP export, log level, data directory |
+| `[lithos-lens.writes]` | `default_operator` for a single-operator install and `confirm_cancel`. An operator id is lowercase letters, digits and dashes, starting and ending with a letter or digit, at most 63 characters — Lithos's agent id rule, so a value that breaks it fails the config load |
+| `[lithos-lens.events]`, `[lithos-lens.llm]`, `[lithos-lens.telemetry]`, `[lithos-lens.logging]`, `[lithos-lens.storage]`, `[lithos-lens.health]`, `[lithos-lens.ui]` | live updates, the optional summarisation helper (disabled by default), OTLP export, log level, data directory, the health-card refresh interval, the default view |
 
 Most fields also have a `LITHOS_LENS_*` environment override, which is how the Docker stack is configured.
 

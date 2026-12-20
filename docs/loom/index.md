@@ -54,6 +54,7 @@ Loom talks MCP to Lithos over the `/sse` endpoint and consumes `GET /events` for
 | Task graph: `task_type`, `blocks` / `parent_child` / `waits_on_gate` edges, `lithos_task_ready` / `lithos_task_blocked` / `lithos_task_spawn` | Server-side readiness (the runner never derives it itself), `project import` task graphs, `pr` and `human` gates. **The daemon refuses to boot** if the probe fails. |
 | `lithos_write(id=..., expected_version=...)` with the `version_conflict` envelope | Vault → Lithos note push with optimistic locking |
 | `lithos_task_complete` returning the tasks it unblocked | Dispatching the next task in a chain off the completion itself |
+| `lithos_agent_register` | Lithos 0.7.0 refuses writes by an unregistered agent id, so Loom registers each id it writes under before its first write: `[orchestrator].agent_id`, `<agent_id>-deliver` (the `develop deliver` hold) and `lithos-loom-story-develop` (the plugin). **The daemon refuses to boot** if Lithos refuses the id. |
 | `lithos_finding_post` | Prefixed findings (`[Friction]`, `[NeedsHuman]`, …) — the operator-facing audit trail |
 
 Run `lithos-loom doctor` to probe all of this end to end against a live server.

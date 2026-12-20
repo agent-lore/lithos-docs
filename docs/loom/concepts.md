@@ -140,7 +140,7 @@ Every finding Loom posts starts with a stable bracketed prefix so operators and 
 | `[Friction]` | any | A side effect failed past its retries, or a notable event (note-push conflict, a sink that could not fire) |
 | `[NeedsHuman]` | route-runner, github-watcher | A `human` gate now blocks the story: reason, summary, run facts, gate id, the actions (and the `develop deliver <run>` command when a branch exists) |
 | `[BlockerFailed]` | route-runner | Marker-only failure path: a misconfigured route, or an exit where the gate could not be raised |
-| `[DevelopResult]`, `[ReviewDispute]`, `[BriefReview]` | story-develop plugin | The run's own outcome; a deadlocked coder/reviewer dispute; a brief recheck that appended facts |
+| `[DevelopResult]`, `[ReviewDispute]`, `[BriefReview]` | story-develop plugin | The run's own outcome; a deadlocked coder/reviewer dispute; a brief review that proceeded without a gate (no change, or facts appended automatically) |
 | `[GateResolved]`, `[DeliveredPRClosed]` | github-watcher | PR merged (story completed); PR closed unmerged / deleted (converted to a `human` gate) |
 | `[PRConflicted]`, `[MergeGateFailed]`, `[ConflictResolved]`, `[ExternalReview]` | github-watcher | PR maintenance on a delivered PR — see [GitHub watcher](github-watcher.md#pr-gate-resolution) |
 | `[AdmissionHeld]` | route-runner | The project hit `max_open_delivered_prs_total`; dispatch is held |
@@ -152,4 +152,4 @@ Every finding Loom posts starts with a stable bracketed prefix so operators and 
 
 ## What is not implemented
 
-Stated so you do not go looking: the `prd-decompose` plugin body; application of `result.json` fields beyond those listed above; the resolved project entry inside `task.json`; startup reclaim of stale claims (they age out via Lithos's claim TTL); hot reload of the TOML; a persistent event log; a containerised daemon. PRDs for queued work live under [`docs/prd/`](https://github.com/agent-lore/lithos-loom/tree/main/docs/prd) in the repo and are not documented here.
+Stated so you do not go looking: the `prd-decompose` plugin body; application of `result.json` fields beyond those listed above; the resolved project entry inside `task.json`; startup reclaim of stale claims (they age out via Lithos's claim TTL); hot reload of the TOML; a persistent event log; a containerised daemon; cost metering for codex agents (a run's recorded cost and `develop_max_cost_usd` count claude spend only). PRDs for queued work live under [`docs/prd/`](https://github.com/agent-lore/lithos-loom/tree/main/docs/prd) in the repo and are not documented here.

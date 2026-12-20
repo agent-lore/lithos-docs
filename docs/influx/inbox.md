@@ -42,6 +42,9 @@ lithos_task_create(
 )
 ```
 
+!!! note "The creating agent must be registered"
+    Lithos 0.7.0 refuses `lithos_task_create` from an agent id it has no registration for (`agent_not_registered`). Register `<your-agent-id>` once with [`lithos_agent_register`](../mcp-tools/agents-findings.md#lithos_agent_register) before submitting.
+
 Keep the returned `task_id`. A public PDF URL works too: the extraction branch is chosen from the response `Content-Type`, not the URL shape.
 
 ### Metadata fields
@@ -52,9 +55,9 @@ Keep the returned `task_id`. A public PDF URL works too: the extraction branch i
 | `kind` | yes | Exactly `"url"` or `"pdf"`; anything else completes the task with a terminal error |
 | `url` | if `kind="url"` | `http://` or `https://` scheme |
 | `local_path` | if `kind="pdf"` | Must resolve inside `[inbox] pdf_root` |
-| `submitted_by` | yes | Sanitised to `[A-Za-z0-9:._-]`, truncated to 64 chars; becomes the `submitter:<id>` note tag |
-| `source_tag` | no (default `"inbox"`) | `^[a-z0-9][a-z0-9-]{0,31}$`; sets the note's `source:<tag>` only, never the archive path |
-| `title` | no | Hint for the candidate title if extraction cannot recover one |
+| `submitted_by` | expected | Sanitised to `[A-Za-z0-9:._-]`, truncated to 64 chars; becomes the `submitter:<id>` note tag. Not enforced: a missing value is recorded as `submitter:unknown` |
+| `source_tag` | no (default `"inbox"`) | `^[a-z0-9][a-z0-9-]{0,31}$`; sets the note's `source:<tag>` and its Lithos path (`articles/<tag>/YYYY/MM`), never the archive path |
+| `title` | no | The note's title, when given: it wins over the title extraction recovers, which wins over the bare URL |
 | `summary` | no | Used as the abstract for filter scoring when extraction yields nothing better |
 | `force` | no | JSON boolean; anything else is a terminal `invalid_override` |
 | `tier` | no | Only `"full"`; anything else is a terminal `invalid_override` |
@@ -83,7 +86,7 @@ lithos_task_create(
 
 A relative `local_path` is resolved against `pdf_root`, never the server's working directory. The file is identified by the SHA-256 of its bytes (synthetic `source_url = inbox-pdf:sha256:<hex>`, so the same file submitted twice dedups to one note), copied to `<archive_dir>/inbox-pdf/YYYY/MM/<sha256>.pdf`, and extracted with pypdf. Influx never deletes the submitted file.
 
-Terminal errors specific to PDFs: `pdf_root_not_configured`, `path_not_in_pdf_root` (after `Path.resolve()`, so `..` and symlinks cannot escape), `file_missing`.
+Terminal outcomes specific to PDFs: `pdf_root_not_configured`, `path_not_in_pdf_root` (after `Path.resolve()`, so `..` and symlinks cannot escape), `file_missing: <path>` (no `error:` prefix), `error: pdf_too_large (…)` for a file over `storage.max_download_bytes`, and `error: file_read_error: <path>`.
 
 ---
 
@@ -121,7 +124,7 @@ Every `poll_cron` the `influx-inbox-tick` job:
 2. Runs `lithos_cache_lookup` on the URL. On a hit it reads the existing note and re-scores only the **complement**: enabled profiles not already in `## Profile Relevance` and not operator-suppressed with `influx:rejected:<profile>`.
 3. Acquires the item **once** (download + extract, or read the PDF) and scores it against every candidate profile with the normal filter prompt.
 4. For each profile that clears its threshold (or the forced host), dispatches a real single-profile Run with `kind="inbox"` under that profile's coordinator lock. The first write creates the note; later ones merge into it. A busy profile is skipped this tick and picked up on a later one; if every clearing profile is busy the task stays open.
-5. Writes `metadata.inbox_result`, then completes the task with an outcome string and `cited_nodes` = the note id.
+5. Writes `metadata.inbox_result`, which carries the produced note as `note_id`, then completes the task with an outcome string. It sends no `cited_nodes`: Lithos treats those as retrieval feedback and drops them for a task the agent never ran `lithos_retrieve` under.
 
 Per-profile failures are isolated: one profile's filter timeout does not sink the item. Tasks completed with an `error:` outcome are **never** re-claimed; resubmit after fixing the submission.
 
@@ -137,7 +140,7 @@ Poll with [`lithos_task_get`](../mcp-tools/tasks.md#lithos_task_get) until `stat
 
 ```
 ingested into 2 profile(s): ai-robotics, web-tech
-ingested into 1/2 profiles (web-tech); ai-robotics filter failed: timeout
+ingested into 1/2 profiles (web-tech); ai-robotics filter failed
 filtered out: top score 4 (ai-robotics) below threshold 7
 cache_hit: existing note <id>; no new profiles matched
 ingested into 1 profile(s): ai-foundations; forced: ai-foundations (score 6 below threshold 7); tier full achieved: full
@@ -156,6 +159,8 @@ error: invalid submission (…)
   },
   "source_url": "https://example.com/article",
   "archive_path": "inbox/2026/05/abc….html",
+  "cache_hit": false,
+  "note_id": "…",
   "processing_time_ms": 1234,
   "override": {
     "force_requested": true, "forced": true, "forced_profile": "ai-foundations",
@@ -164,7 +169,9 @@ error: invalid submission (…)
 }
 ```
 
-`override` is present only when you sent `force` or `tier`; a forced host's `per_profile` entry carries `"forced": true`. If you sent an override, the outcome is not an `error:`, and `override` is missing, the running Influx predates overrides and ignored them. When `note_id` is absent, find the note by URL with `lithos_search`.
+`override` is present only when you sent `force` or `tier`; a forced host's `per_profile` entry carries `"forced": true`. If you sent an override, the outcome is not an `error:`, and `override` is missing, the running Influx predates overrides and ignored them.
+
+The top-level `note_id` is the one canonical note the item produced, or on a cache hit the note that already existed; every profile merges into the same note. It is `null` when there is no note (filtered out, or the filter was unavailable) and absent from payloads for submissions that failed validation before the cache lookup. An Influx older than December 2026 recorded the note as the task's `cited_nodes` instead, which Lithos discards.
 
 Each per-profile dispatch is also an ordinary ledger entry with `kind="inbox"` in `GET /runs/recent`, and `GET /status` carries an `inbox` block (`enabled`, `pending`, `in_flight`, `awaiting_retry`, `last_tick_at`, `last_tick_outcome`) from the last tick — see [Operations](operations.md#admin-http-api).
 
@@ -190,7 +197,7 @@ Each per-profile dispatch is also an ordinary ledger entry with `kind="inbox"` i
 | `--pdf-root` | from config | Override `[inbox] pdf_root` |
 | `--dry-run` | off | Print the task body without creating it |
 
-The script is write-only against Lithos (one `lithos_task_create`) and never calls the Influx service.
+The script is write-only against Lithos and never calls the Influx service: it registers the agent id `influx-inbox-submit` and creates the task under it (the `--submitted-by` value goes into `metadata.submitted_by`, since `manual:<username>` is not a valid agent id), and exits `1` if Lithos does not create the task.
 
 ---
 
