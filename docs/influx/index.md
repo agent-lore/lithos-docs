@@ -18,7 +18,10 @@ agent inbox tasks ─┘      │                       ▲
 
 Influx is a **write-mostly Lithos client**. It keeps no knowledge store of its own: every note lands in Lithos as an ordinary document (`namespace: influx`, tagged `ingested-by:influx`), readable by any agent through the normal [MCP tools](../mcp-tools/index.md). After each write it calls `lithos_retrieve` and upserts `related_to` and `builds_on` graph edges, so ingested papers join the knowledge graph immediately.
 
-Influx talks to Lithos over the legacy `/sse` endpoint (the only transport its client supports) and registers as agent `influx` (`influx-inbox` for inbox work).
+Influx talks to Lithos over the legacy `/sse` endpoint (the only transport its client supports) and registers every agent id it writes under on each connection: `influx` for the pipeline, `influx-lcma-retrieve` and `influx-tier3-builds-on` as the provenance of the two kinds of graph edge, and `[inbox] agent_id` (default `influx-inbox`) for inbox work. Lithos 0.7.0 refuses writes by an unregistered id.
+
+!!! warning "Dedup needs Lithos 0.7.0"
+    Influx trusts a `lithos_cache_lookup` hit only when Lithos reports `match: "source_url"`, a field first released in Lithos 0.7.0. Against an older server every hit is discarded with a `cache_lookup hit ignored` warning, so nothing is recognised as already stored before download: duplicates are caught only by `lithos_write` answering `duplicate`, after the fetch and the LLM calls have been paid for.
 
 What Influx is **not**: a feed reader UI, a standalone knowledge base, or a multi-process service. It is a single Python process with an in-process scheduler and a loopback-only admin API.
 
@@ -46,9 +49,10 @@ The [Pipeline](pipeline.md) page walks through each stage as the code implements
 | [Configuration](configuration.md) | Every `influx.toml` section and field with defaults, plus environment overrides |
 | [Pipeline](pipeline.md) | Sources, profiles, filtering, enrichment tiers, archiving, notes, Lithos writes, repair |
 | [Inbox](inbox.md) | Submitting URLs and PDFs as `influx:inbox` Lithos tasks; `force` / `tier` overrides |
-| [CLI](cli.md) | `influx validate-config / serve / run / backfill / migrate-notes` and the operator scripts |
+| [CLI](cli.md) | `influx validate-config / serve / run / backfill / migrate-notes`, the operator scripts and the model-eval harness |
 | [Operations](operations.md) | Admin HTTP API, readiness, run ledger, logging, OTEL metrics, notifications |
 | [Runbook](runbook.md) | The operator runbook, imported from the Influx repo at build time |
+| [Model Evals](model-evals.md) | Measuring a model, setting or prompt change before it reaches production; imported from the Influx repo at build time |
 | [Changelog](changelog.md) | Current state of the unreleased `main` branch |
 
 ---

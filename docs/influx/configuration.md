@@ -11,7 +11,7 @@ The file is found in this order; the first match wins:
 3. `~/.influx/influx.toml`
 4. `/etc/influx/influx.toml`
 
-A `.env` file in the working directory is loaded before discovery. A small set of environment variables override specific TOML keys **after** the file is read and before validation:
+A `.env` file is loaded before discovery; python-dotenv searches for it upward from the installed package (the repository root, in a checkout), not in the working directory. A small set of environment variables override specific TOML keys **after** the file is read and before validation:
 
 | Environment variable | Overrides | Type |
 |----------------------|-----------|------|
@@ -42,7 +42,7 @@ Validation failures raise `ConfigError` with the offending key. Unknown keys und
 | `transport` | `"sse"` | Only `"sse"` is accepted; any other value raises `ConfigError` before connecting |
 
 !!! note
-    `influx.example.toml` does not contain a `[lithos]` block. Add one or set `LITHOS_URL`.
+    `influx.example.toml` ships the `[lithos]` block with `url = ""`. Fill it in or set `LITHOS_URL`.
 
 ## `[schedule]`
 
@@ -95,9 +95,9 @@ Per-domain archive acquisition policy. Each map is `"<host suffix>" = "<operator
 | `type` | required | `generic_digest` \| `agent_zero_message_async` \| `agent_zero_notification_create` \| `agent_zero_rfc_message` \| `openclaw_agent` |
 | `url` | required | `http` or `https` only |
 | `enabled` | `true` | |
-| `notify_on` | `["manual", "scheduled"]` | Run kinds that trigger this sink: `scheduled`, `manual`, `backfill`, `inbox`. Must be non-empty |
+| `notify_on` | `["manual", "scheduled"]` | Run kinds that trigger this sink: `scheduled`, `manual`, `inbox`. `backfill` is accepted but has no effect: backfills never notify. Must be non-empty |
 | `event_mode` | `"digest"` | `digest` = one call per run; `article` = one call per ingested article with `score >= min_score` |
-| `min_score` | unset | Article-mode score floor |
+| `min_score` | unset | Score floor. In `article` mode, articles below it are not sent; in `digest` mode the digest is filtered by it, and a run with nothing at or above it sends no digest |
 | `auth_token_env` | `""` | Env var holding a bearer token; a missing token skips the sink with a warning |
 | `context` | `""` | Agent Zero context name; **required** for `agent_zero_message_async` and `agent_zero_rfc_message` |
 | `rfc_module`, `rfc_function`, `rfc_password_env` | `""` | **Required** for `agent_zero_rfc_message` (e.g. `usr.influx_rfc`, `enqueue_message`, `AGENT_ZERO_RFC_PASSWORD`) |
@@ -144,8 +144,8 @@ Scores are 1–10 integers from the filter model.
 |-------|---------|-------------|
 | `enabled` | `true` | |
 | `categories` | `["cs.AI", "cs.RO", "cs.MA", "cs.NE", "cs.CL", "cs.LO"]` | arXiv categories queried |
-| `max_results_per_category` | `200` | Per category per fetch; also drives the backfill estimate |
-| `lookback_days` | `3` | Client-side date window (3 tolerates weekend release gaps) |
+| `max_results_per_category` | `200` | Despite the name, the cap on the **whole** fetch: the categories are OR-joined into one query, so this is the total across all of them. Also drives the backfill estimate |
+| `lookback_days` | `3` | Days of submissions to keep, counted back from the **newest paper arXiv has announced**, not from the clock, so weekends and holidays do not empty the window. On a day with no new release the same papers come back, are re-scored by the filter and are skipped as duplicates |
 
 ### `[[profiles.sources.rss]]`
 
@@ -175,11 +175,12 @@ Slots in use: `filter`, `enrich`, `extract`.
 |-------|---------|-------------|
 | `provider` | required | Key into `[providers]` |
 | `model` | required | Model identifier as the provider expects it |
-| `temperature` | `0.0` | |
+| `temperature` | `0.0` | Sent only when `reasoning_effort` is unset or `"none"` |
+| `reasoning_effort` | unset | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max`, sent as `reasoning_effort` for reasoning models. Unset sends nothing |
 | `max_tokens` | unset | |
 | `request_timeout` | `30` | Seconds |
 | `max_retries` | `2` | |
-| `json_mode` | `false` | Send `response_format = {"type": "json_object"}`; `validate-config` dry-calls slots with this on |
+| `json_mode` | `false` | Send `response_format = {"type": "json_object"}`; `validate-config` dry-calls slots with this on, using the slot's real request shape |
 | `json_schema_strict` | `false` | Use OpenAI structured outputs pinned to the slot's Pydantic schema; only for providers that support it |
 
 ## `[prompts.<key>]`
@@ -225,7 +226,7 @@ All three keys are required; unknown keys are rejected. Each entry has exactly o
 | `arxiv_429_cooldown_seconds` | `900` | Cooldown length; arXiv fetches are skipped with reason `source_cooldown_skip` |
 | `rss_timeout_cooldown_threshold` | `3` | Consecutive timeouts on one feed URL before cooling it down; `0` disables |
 | `rss_timeout_cooldown_seconds` | `1800` | Per-feed cooldown length |
-| `lithos_write_conflict_max_retries` | `1` | Re-read-and-merge attempts on `version_conflict` |
+| `lithos_write_conflict_max_retries` | `1` | Validated but not consulted: the merge path makes a fixed two attempts on `version_conflict` whatever this says |
 | `arxiv_api_timeout_seconds` | `60` | Timeout for `export.arxiv.org/api/query`; must be positive |
 
 Cooldown state is process-local; a restart clears it.
@@ -266,7 +267,7 @@ Opt-in agent submission channel; see [Inbox](inbox.md).
 | `poll_cron` | `"*/5 * * * *"` | Tick cadence; validated as a cron expression at load |
 | `timezone` | `"UTC"` | |
 | `max_items_per_tick` | `20` | Tasks claimed and processed per tick; `>= 1` |
-| `agent_id` | `"influx-inbox"` | Lithos agent used for task claim/update/complete |
+| `agent_id` | `"influx-inbox"` | Lithos agent used for task claim/update/complete, registered on connect. Must be an id Lithos accepts — lowercase letters, digits and hyphens, starting and ending with a letter or digit, at most 64 characters — or the config fails to load |
 | `pdf_root` | unset | Directory under which `kind="pdf"` `local_path` values must resolve; must exist. Unset disables local-PDF intake |
 | `filter_unavailable_max_retries` | `48` | Deferrals before an unscorable item completes with `error: filter_unavailable`; `0` = no deferral |
 | `filter_unavailable_backoff_minutes` | `15` | First deferral; doubles per attempt; `>= 1` |

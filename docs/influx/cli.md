@@ -38,7 +38,7 @@ influx validate-config
 Loads and validates `influx.toml`, prints the effective configuration as JSON to stdout, then performs two live checks:
 
 1. **JSON-mode dry calls.** For every `[models.*]` slot with `json_mode = true`, sends a one-token `/chat/completions` request with `response_format = {"type": "json_object"}` to the slot's provider. A missing provider, a network error, or an HTTP 4xx/5xx reply prints the provider's error message and exits `2`.
-2. **Lithos dry-connect.** If `lithos.url` is set, opens the SSE connection and calls `lithos_agent_register`. Skipped when the URL is empty.
+2. **Lithos dry-connect.** If `lithos.url` is set, opens the SSE connection and registers Influx's three pipeline agent ids with `lithos_agent_register`; a refused registration is logged, not fatal. Skipped when the URL is empty.
 
 Provider API keys named by `api_key_env` must be set, or loading fails before either check.
 
@@ -124,8 +124,10 @@ The runbook's toolbox. Read-only by default: no HTTP POSTs, no `docker exec`, no
 | `terminal-flips` | Per-stage terminal-flip events with note ids |
 | `squatters` | Lithos docs squatting slugs that block writes; deletes only with `--apply --yes <doc-id>` |
 | `slug-collision-backlog` | Entries in `unresolved-slug-collisions.jsonl` |
+| `rewrite-legacy-notes` | Find legacy notes whose document-level tags / `source_url` / confidence are empty but whose body carries an embedded frontmatter block; `--apply` rewrites them |
+| `strip-embedded-frontmatter` | Find notes whose document-level metadata is valid but whose body still carries a redundant embedded frontmatter block; `--apply` strips it |
 | `invalid-source` | Audit notes tagged `influx:source-invalid`; `--apply` reconstructs or tombstones |
-| `promotion-gate` | PASS/FAIL on recent scheduled-run health (exit 0/1 for CI) |
+| `promotion-gate` | PASS/FAIL on recent scheduled-run health (exit 0/1 for CI). `--window` (default 20 runs), `--max-lossy-ratio` (default 0.5), `--min-runs` (default 5). A run whose only problem is `filter_stall` is tolerated: counted in a bucket of its own, neither a hard fail nor part of the lossy ratio |
 | `feed-yield` | Notes ingested per RSS feed; finds dead and silent feeds |
 | `cancel` | Prints the restart command for aborting a run (never sends it) |
 
@@ -140,3 +142,19 @@ Calls `/status` and `/runs/recent` and prints readiness, version, per-profile sc
 ### `influx-inbox-submit.py`
 
 Creates an `influx:inbox` task for a URL or local PDF. Documented on the [Inbox](inbox.md#helper-script-for-humans) page.
+
+---
+
+## Model-eval harness
+
+`uv run python -m evals <command>`, from the repo root, measures a model, slot-setting or prompt change against Influx's three LLM slots before it reaches production. It is separate from the `influx` command.
+
+| Command | Purpose |
+|---------|---------|
+| `build-dataset` | Snapshot live arXiv/RSS candidates per profile and mine Tier 3 cases from existing notes |
+| `run` | Send a dataset to one model with the production prompts and request shape |
+| `compare` | Compare two runs, optionally with an LLM judge (`--judge-model`) |
+| `label` | Record your own relevance calls on the filter candidates |
+| `grade` | Score runs against those labels |
+
+The operator guide is imported from the Influx repo: [Model Evals](model-evals.md).

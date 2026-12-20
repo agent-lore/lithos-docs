@@ -38,3 +38,8 @@ dest_dir = "docs/loom/cli"
 repo = "agent-lore/influx"
 src = "docs/operations/runbook.md"
 dest = "docs/influx/runbook.md"
+
+[[import]]
+repo = "agent-lore/influx"
+src = "docs/operations/model-evals.md"
+dest = "docs/influx/model-evals.md"

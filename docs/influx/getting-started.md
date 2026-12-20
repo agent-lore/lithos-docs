@@ -56,11 +56,11 @@ Copy the annotated template and edit it:
 cp influx.example.toml influx.toml
 ```
 
-Influx looks for its config in this order: `$INFLUX_CONFIG`, `./influx.toml`, `~/.influx/influx.toml`, `/etc/influx/influx.toml`. A `.env` file in the working directory is loaded first (python-dotenv), so API keys can live there.
+Influx looks for its config in this order: `$INFLUX_CONFIG`, `./influx.toml`, `~/.influx/influx.toml`, `/etc/influx/influx.toml`. A `.env` file is loaded first (python-dotenv), so API keys can live there. It is searched for upward from the installed package, which in a checkout finds the one at the repository root; it is not looked up in the working directory.
 
 The minimum you must change:
 
-1. **Point at Lithos.** The template does not include a `[lithos]` block — add one, or set `LITHOS_URL`:
+1. **Point at Lithos.** Fill in `url` in the template's `[lithos]` block (it ships empty), or set `LITHOS_URL`:
 
     ```toml
     [lithos]
@@ -94,7 +94,7 @@ uv run influx validate-config
 This prints the effective config as JSON, then:
 
 - sends a one-token JSON-mode dry call to every `[models.*]` slot with `json_mode = true`, so a provider that rejects `response_format` fails here rather than mid-run;
-- opens an SSE connection to `lithos.url` and calls `lithos_agent_register`.
+- opens an SSE connection to `lithos.url` and registers Influx's agent ids with `lithos_agent_register`.
 
 Any failure exits `2` with a message on stderr.
 
@@ -161,7 +161,9 @@ Notes land under the `influx` namespace with tags such as `profile:<name>`, `sou
 | `INFLUX_ADMIN_BIND_HOST` | `127.0.0.1` | Bind host inside the container |
 | `INFLUX_ENVIRONMENT` | `dev` | OTEL `deployment.environment` label |
 | `INFLUX_UID` / `INFLUX_GID` | `1000` | Container user, so archive files are owned by you |
+| `INFLUX_ADMIN_PORT` | `8080` | Port the admin API listens on inside the container |
 | `INFLUX_OTEL_ENABLED` | `false` | OTLP export toggle; see [Operations](operations.md#telemetry) |
+| `INFLUX_OTEL_CONSOLE_FALLBACK`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` (`http/protobuf`), `OTEL_SERVICE_NAME` (`influx`), `OTEL_BSP_SCHEDULE_DELAY` (`30000`) | see left | Passed through for telemetry. `INFLUX_LOG_LEVEL` and `INFLUX_LOG_FORMAT` are **not** forwarded |
 | `OPENAI_API_KEY`, `OPENROUTER_API_KEY` | unset | Passed through to the container |
 | `OPENCLAW_TOKEN`, `AGENT_ZERO_RFC_PASSWORD` | unset | Webhook secrets referenced from `influx.toml` |
 

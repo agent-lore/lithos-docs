@@ -26,9 +26,9 @@ flowchart LR
 | Project | Role | Talks to Lithos via | Writes into Lithos |
 |---------|------|---------------------|--------------------|
 | **Lithos** | The knowledge base, task graph and MCP server everything else depends on | — | — |
-| **[Influx](../influx/index.md)** | Scheduled ingestion of papers, feeds and submitted URLs/PDFs; LLM enrichment; archiving | `lithos_write`, `lithos_search`, `lithos_task_*` for the inbox | Knowledge notes (`ingested-by:influx`), inbox task outcomes |
+| **[Influx](../influx/index.md)** | Scheduled ingestion of papers, feeds and submitted URLs/PDFs; LLM enrichment; archiving | `lithos_write`, `lithos_cache_lookup`, `lithos_retrieve`, `lithos_edge_upsert`, `lithos_task_*` | Knowledge notes (`ingested-by:influx`), `related_to` / `builds_on` edges between them, a task per run (`influx:run`, `influx:backfill`), inbox task outcomes |
 | **[Loom](../loom/index.md)** | Turns Lithos tasks into executed work: route matching, collision-safe claiming, `story-develop` implement → review → PR, gates, Obsidian bridge, GitHub watcher | `/events` subscription, `lithos_task_*`, `lithos_finding_post`, `lithos_write` for project-context docs | Claims, findings, gates and follow-on tasks; mirrored GitHub issues; project-context notes |
-| **[Lens](../lens/index.md)** | Live dashboard, dependency and knowledge graphs, finding timelines, knowledge search | MCP over `/sse`, `/events` subscription | Only the curated operator actions: create, cancel, reopen, dependency edges, gate completion |
+| **[Lens](../lens/index.md)** | Live dashboard, dependency and knowledge graphs, finding timelines, knowledge search | MCP over `/sse`, `/events` subscription | Only the curated operator actions: create, cancel, reopen, dependency edges, gate completion, and relevance-feedback tags on Influx notes |
 
 ## Where each kind of thing lives
 

@@ -61,6 +61,8 @@ develop_max_rounds: 8
 develop_max_cost_usd: 60
 ```
 
+`develop_max_cost_usd` and the cost a run records count **claude spend only**: the codex adapter reports tokens, not dollars, and contributes `$0`, so a run with codex agents (the canonical `correctness`, `architecture` and `test-quality` reviewers) is under-counted and its cap is looser than it reads.
+
 `effort` is a level (`low` / `medium` / `high` / `xhigh` / `max`), not a token budget; each engine maps it onto its own flag. Each agent's `tool` is `claude` or `codex`, choosable independently per coder and per reviewer.
 
 ---
@@ -89,12 +91,14 @@ Findings are first-class: each has a stable id carried across rounds, a severity
 |------------------|---------|----------------------|
 | `approved` | Panel LGTM and gate green; PR pushed and opened | `succeeded` → `pr` gate on the story, task left open for human merge |
 | `max_rounds`, `stalled`, `disputed`, `needs_decision`, `cost_exceeded` | A verdict on the **work** | `failed` → `human` gate with that reason; completing the gate re-develops from scratch, or `develop deliver <run>` ships the branch as is |
+| `failed` | A coder or reviewer turn died in a way its retries could not recover | `failed` → `human` gate with reason `coder_failed`, `reviewer_failed` or `failed` |
+| `approved`, but the PR could not be opened | The branch is good; delivery failed | `failed` → `human` gate with reason `delivery`, the summary carrying the delivery error |
 | `infra_failed` | An auth / transport / spawn failure persisted through its retries | `failed`, reason `infra`; the gate names the host action, and completing it **resumes** the run from its last committed round |
 | `interrupted` | Provider usage limit, pause budget exhausted | Re-dispatched at `resume_after`, continuing the checkpointed branch |
 
 Every agent turn passes through one failure classifier (`usage_limited`, `auth_failed`, `transient_infra`, `oom_or_spawn`, `timeout` / `agent_error`) with a per-class retry table; a reviewer or coder turn that died *after* writing a valid handoff proceeds on that artifact. A stopped run's branch and rounds are never discarded silently: `develop list` / `attach` / `dump` inspect them, `develop resume` continues one by hand, and `develop prune` removes finished run dirs.
 
-The PR body publishes the story description, acceptance criteria and review verdicts; text Loom did not author (an issue reporter's body, the coder's quote) is fenced, and the PR title is sanitised so a mirrored issue title cannot smuggle `Closes #N` into a squash-merge commit. With `[story_develop].operator_github_login` set, the operator is requested as reviewer (or assigned, when they authored the PR) so GitHub's own notifications fire.
+The PR body publishes the story description, acceptance criteria and review verdicts, plus a `## Brief review` section listing every addendum a brief review appended to the story (on a run, a resumed run and `develop deliver` alike); text Loom did not author (an issue reporter's body, the coder's quote) is fenced, and the PR title is sanitised so a mirrored issue title cannot smuggle `Closes #N` into a squash-merge commit. With `[story_develop].operator_github_login` set, the operator is requested as reviewer (or assigned, when they authored the PR) so GitHub's own notifications fire.
 
 ---
 
@@ -114,7 +118,7 @@ These reuse the same panel, gate and loop primitives, and each has a full refere
 
 The GitHub watcher dispatches `merge-gate`, `converge --from-github` and `converge --resolve-conflicts` itself on delivered PRs — see [PR-gate resolution](github-watcher.md#pr-gate-resolution). All of these need `docker`, the agent CLIs and `gh` on the host; none run in the repo's hermetic `make check`.
 
-**Brief review at dispatch** (`develop_brief_review: true` on a project; off by default) holds a story that carries `metadata.prd` behind a `Brief review: <story>` gate until the operator approves the drafted addendum, which is then appended to the story verbatim before the coder is cut at that exact commit.
+**Brief review at dispatch** (`develop_brief_review: true` on a project; off by default) holds a story that carries `metadata.prd` behind a `Brief review: <story>` gate until the operator approves the drafted addendum, which is then appended to the story verbatim before the coder is cut at that exact commit. Adding `develop_brief_review_auto_facts: true` (off by default, ignored unless `develop_brief_review` is on) lets a pass skip the gate when it answers *No change* or drafts only facts that pass a structural check: the facts are appended and a `[BriefReview]` finding records it. A draft holding a decision or a scope cut is always held. [`lithos-loom brief-reviews`](cli/brief-reviews.md) reports what the passes recorded, which is how you judge whether the dial is safe on a project.
 
 ---
 
