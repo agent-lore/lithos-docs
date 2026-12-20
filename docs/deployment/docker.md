@@ -22,7 +22,7 @@ docker run -d --name lithos -p 8765:8765 -v /path/to/kb:/data \
   -e LITHOS_DATA_DIR=/data davesnowdon/lithos:latest
 ```
 
-(Version-pinned tags are published per release, e.g. `davesnowdon/lithos:0.5.0`.)
+(Version-pinned tags are published per release, e.g. `davesnowdon/lithos:0.7.0`.)
 
 ## The shipped docker-compose.yml
 
@@ -39,6 +39,10 @@ docker run -d --name lithos -p 8765:8765 -v /path/to/kb:/data \
 | `LITHOS_OTEL_ENABLED` | `true` | OTLP telemetry export |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://host.docker.internal:4318` | Collector endpoint |
 | `LITHOS_LCMA__LLM__*` | unset | Optional [LLM synthesis](../getting-started/configuration.md#lcmallm-background-synthesis) config, passed through to the container |
+| `LITHOS_SEARCH__EMBEDDING_MODEL` | unset (image default, `all-MiniLM-L6-v2`) | *(since v0.7.0)* The embedding model, used both as a build argument (the model baked into the image) and by the server. See [Embedding model](#embedding-model) |
+| `LITHOS_SEARCH__DEVICE` | unset | Embedding device (`cpu`, `cuda`, …) |
+| `HF_HUB_OFFLINE` / `TRANSFORMERS_OFFLINE` | `1` | The image never contacts Hugging Face; set to `0` to allow it |
+| `LITHOS_LOG_MAX_SIZE` / `LITHOS_LOG_MAX_FILE` | `50m` / `5` | *(since v0.7.0)* Docker log rotation. See [Container logs](#container-logs) |
 
 The container runs `lithos serve --transport http --host 0.0.0.0 --port 8765`, stores data at `/data`, and health-checks `GET /health` every 10s (60s start period).
 
@@ -73,9 +77,38 @@ services:
 ```bash
 docker compose exec lithos lithos stats
 docker compose exec lithos lithos search "my query"
-docker compose exec lithos lithos reindex --clear
 docker compose exec lithos lithos validate
 ```
+
+!!! warning "Rebuild indexes with the server stopped"
+    `lithos reindex` and `lithos reconcile` write the search indexes, and two processes writing the semantic index at once can corrupt it. Don't `exec` them into a running server: stop it and run them in a one-off container (`docker compose run --rm lithos lithos reindex --clear`), or use `./run.sh <env> reindex`, which does both. A full rebuild embeds every note again, so allow time on a large knowledge base without a GPU.
+
+## Embedding model
+
+*(since v0.7.0)* One variable selects the model: `LITHOS_SEARCH__EMBEDDING_MODEL` in `docker/.env.<env>`. It is a build argument of `docker/Dockerfile`, so the image bakes that model in and runs with it, and compose passes it to the server too. Unset, the image uses the default, `all-MiniLM-L6-v2`, which is English-only.
+
+The semantic index records the model that built it, and Lithos refuses to start when the setting names another one. After changing the model, rebuild the index:
+
+```bash
+./run.sh <env> reindex   # stops the stack, runs `lithos reindex --clear` in a one-off container, starts it again
+```
+
+See [`search.embedding_model`](../getting-started/configuration.md#searchembedding_model) for the details.
+
+## Container logs
+
+*(since v0.7.0)* The compose file caps Docker's log at 5 files of 50 MB, after which the oldest is dropped. Before 0.7.0 it had no logging settings, so the log grew without limit. To keep more or less, set these in `docker/.env.<env>`:
+
+```bash
+LITHOS_LOG_MAX_SIZE=50m   # size of one file (k, m or g)
+LITHOS_LOG_MAX_FILE=5     # number of files kept
+```
+
+A running container keeps the settings it was created with: they take effect when it is next recreated (`./run.sh <env> restart`). Recreating removes the container and its Docker log, so save anything you need first (`docker logs --timestamps <container> > lithos-$(date +%F).log`).
+
+With OTEL on, what Lithos logs through Python logging is also exported to your log backend. Output written straight to stdout or stderr, such as a traceback from a crash during startup, is only in the Docker log.
+
+These settings replace the Docker daemon's default logging driver for the Lithos container. That makes no difference on the usual `json-file` setup, but if your host forwards container logs through a daemon-wide driver such as syslog or Fluentd, change the `logging` section of `docker/docker-compose.yml` to match it.
 
 ## Health Check
 
@@ -97,7 +130,10 @@ cd lithos && git pull
 cd docker && docker compose build && docker compose up -d
 ```
 
-With the published image: `docker pull davesnowdon/lithos:latest`, then recreate the container. Data under `/data` is preserved either way. Check the [Changelog](../changelog.md) for breaking changes first.
+With the published image: `docker pull davesnowdon/lithos:latest`, then recreate the container. Data under `/data` is preserved either way. Check the [Changelog](../changelog.md) for breaking changes first. Recreating the container deletes its Docker log, so save it first if you need it (see [Container logs](#container-logs)).
+
+!!! tip "Upgrading to 0.7.0"
+    Writes by an agent id that was never registered are now refused. Ids already in your registry keep working; after upgrading, check the log for `refused agent id` lines to find any client that still writes under an unregistered id. See [Agent ids on writes](../mcp-tools/agents-findings.md#agent-ids-on-writes).
 
 ## Backup
 
@@ -177,6 +213,7 @@ cd docker
 ./run.sh staging status       # show running containers for this stack
 ./run.sh prod down            # stop & remove the stack
 ./run.sh fuzz restart         # down + up
+./run.sh staging reindex      # stop, rebuild every index from the notes, start (since v0.7.0)
 ```
 
 Each environment gets its own container, host port, and data directory — they can all run concurrently. Running `./run.sh` with no arguments prints usage.

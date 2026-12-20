@@ -11,7 +11,14 @@ This guide gets you from zero to a working multi-agent memory system in under 10
 
 ## Step 1 — Write your first knowledge item
 
-Via MCP (any connected agent):
+Via MCP (any connected agent). An agent registers its id once before its first write; since v0.7.0 a write under an unregistered id is refused with `agent_not_registered`. Registering is idempotent, so an agent can simply register at startup:
+
+```python
+lithos_agent_register(id="my-agent", name="My Agent", type="custom")
+# → { "success": true, "created": true, "warnings": [] }
+```
+
+Ids are kebab-case: lowercase letters, digits and hyphens. Then write:
 
 ```python
 lithos_write(
@@ -107,6 +114,8 @@ doc = lithos_read(id="f47ac10b", max_length=2000)
 ## Step 4 — Coordinate between agents
 
 This is where Lithos really shines — let multiple agents divide up work without stepping on each other.
+
+Each agent registers its own id once, as in Step 1 (`lithos_agent_register(id="agent-a")`, and so on).
 
 ```python
 # Agent A creates a task

@@ -28,20 +28,18 @@ Example log entry:
 }
 ```
 
-`trace_id` and `span_id` are populated automatically when OTEL tracing is enabled, enabling correlation between traces and log lines in tools like Grafana Loki. Health-check requests are filtered out of the logs.
+`trace_id` and `span_id` are populated automatically when OTEL tracing is enabled, enabling correlation between traces and log lines in tools like Grafana Loki. Health-check requests are logged like any other request; `./run.sh <env> logs` filters them out.
 
-In Docker, redirect logs to your preferred log aggregator:
+In Docker, the shipped compose file caps the container log at 5 files of 50 MB *(since v0.7.0)*; see [Container logs](docker.md#container-logs) to change that or to forward logs through another driver.
 
-```yaml
-# docker-compose.override.yml
-services:
-  lithos:
-    logging:
-      driver: json-file
-      options:
-        max-size: "50m"
-        max-file: "5"
+A write refused for its agent id *(since v0.7.0)* is logged at WARNING on the tool's logger, naming the tool, the id and the code:
+
+```json
+{"message": "lithos_write refused agent id 'reserch-agent': agent_not_registered",
+ "level": "WARNING", "logger": "lithos.tools.notes"}
 ```
+
+The tool span carries the same facts as `lithos.error_code` and `lithos.refused_agent_id` (the id capped at 128 characters).
 
 ---
 
@@ -88,10 +86,11 @@ Metric names are **dotted OTEL names** at the source; the collector's Prometheus
 | Metric | Type | Description |
 |--------|------|-------------|
 | `lithos.tool.calls` / `lithos.tool.errors` | Counter | MCP tool calls / errors, labelled by tool |
+| `lithos.agent_id.refusals` | Counter | *(since v0.7.0)* Writes refused for their agent id, labelled by `tool_name` and `code` (`agent_not_registered`, `agent_id_case_mismatch`, `invalid_agent_id`). Non-zero after an upgrade means a client still writes under an unregistered id |
 | `lithos.knowledge.operations` | Counter | Knowledge operations by kind |
 | `lithos.knowledge.write_duration_ms` | Histogram | Write latency |
 | `lithos.search.operations` / `lithos.search.duration_ms` | Counter / Histogram | Search calls and latency |
-| `lithos.cache.lookups` / `lithos.cache.lookup_duration_ms` | Counter / Histogram | `lithos_cache_lookup` traffic |
+| `lithos.cache.lookups` / `lithos.cache.lookup_duration_ms` | Counter / Histogram | `lithos_cache_lookup` traffic; the counter is labelled by `outcome` and, since v0.7.0, by `match` (`source_url`, `semantic` or `none`) |
 | `lithos.coordination.operations` | Counter | Task/claim/finding operations |
 | `lithos.event_bus.operations` / `lithos.event_bus.subscriber_drops` | Counter | Bus traffic and slow-subscriber drops |
 | `lithos.sse.events_delivered` | Counter | SSE events delivered |
@@ -167,6 +166,9 @@ rate(lithos_event_bus_subscriber_drops_total[5m])
 
 # LLM synthesis spend
 sum(increase(lithos_lcma_llm_tokens_total[1d]))
+
+# Clients writing under an unregistered or malformed agent id (since v0.7.0)
+sum(increase(lithos_agent_id_refusals_total[1h])) by (tool_name, code)
 ```
 
 ---

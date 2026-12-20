@@ -188,7 +188,7 @@ Lithos is the hub. The other three projects are separate repositories with their
 
 <div class="feature-card" markdown>
 <div class="icon">🪨</div>
-**[Lithos](getting-started/index.md)** · stable, v0.6.0
+**[Lithos](getting-started/index.md)** · stable, v0.7.0
 
 The knowledge base and MCP server: notes, hybrid search, LCMA retrieval, the knowledge graph, and the task graph agents coordinate through.
 </div>

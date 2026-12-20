@@ -49,7 +49,7 @@ lithos_search(query: str, limit: int = 10, mode: str = "hybrid",
 | `tags` | string[] | Filter by tags (AND) |
 | `author` | string | Filter by author |
 | `path_prefix` | string | Filter by path prefix |
-| `threshold` | float | Minimum similarity 0–1 for semantic/hybrid/graph (default 0.5) |
+| `threshold` | float | Minimum similarity 0–1 for semantic/hybrid/graph (default: `search.semantic_threshold`, 0.3) |
 | `seed_ids` | string[] | Starting document IDs for `graph` mode; omitted → seeds auto-discovered via a fast hybrid pass |
 | `graph_depth` | int | BFS hop depth for `graph` mode, 1–3 (default 2) |
 | `entities` | string[] | Only documents whose `entities` frontmatter contains every named entity (exact match, AND) |

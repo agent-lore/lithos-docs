@@ -1,10 +1,31 @@
 # Agent & Finding Tools
 
-Agents are auto-registered on first use of any tool that takes an `agent` parameter; explicit registration adds a display name, type, and metadata. Findings are lightweight progress notes attached to tasks — the coordination-side complement to knowledge notes.
+An agent registers once with `lithos_agent_register` and reuses its id for every write. Findings are lightweight progress notes attached to tasks — the coordination-side complement to knowledge notes.
+
+## Agent ids on writes
+
+*(since v0.7.0)* Every write that takes an agent id checks it before doing anything else: the `agent` parameter of `lithos_write`, the task tools and `lithos_finding_post`, `lithos_edge_upsert`'s `provenance_actor` and `lithos_conflict_resolve`'s `resolver`. Reads that take an `agent_id` only for auditing (`lithos_search`, `lithos_retrieve`) are not checked. A refused id gets the [canonical error envelope](../concepts/envelopes.md#agent-id-refusals) and nothing is written:
+
+| `code` | When | Extra key |
+|--------|------|-----------|
+| `agent_not_registered` | The id is well formed but was never registered | `similar_ids`: up to 5 active ids sharing its first segment (`claude-code-x` → `claude`, `claude-…`) |
+| `agent_id_case_mismatch` | The id differs only in case from a registered one (`Garuda` when `garuda` exists) | `existing_id`: the id to use |
+| `invalid_agent_id` | The id breaks the id rule below | `suggested_id`, or `existing_id` when the suggestion is already registered |
+
+**The id rule:** kebab-case — lowercase ASCII letters, digits and hyphens, starting and ending with a letter or digit, at most 64 characters (`claude-code-researcher`, `garuda`). Display text belongs in `name`.
+
+Ids registered before 0.7.0 keep working, including archived and malformed ones, so an existing deployment needs no change. A client that writes under an id it never registered (on a fresh install, for example) must call `lithos_agent_register` first. To have a well-formed new id registered by its first write instead, as before 0.7.0, turn off [`coordination.require_registered_agents`](../getting-started/configuration.md#coordinationrequire_registered_agents); malformed and case-variant ids are refused either way.
+
+Lithos registers the ids it writes under itself at startup, with type `lithos-internal`: `lithos-enrich` (the enrichment worker), `lithos-cli` (CLI commands) and `lithos-edge-upsert` (the `lithos_edge_upsert` actor when no `provenance_actor` is given).
+
+!!! tip "Finding a client that still writes under an unregistered id"
+    Every refusal is logged at WARNING on the server (`lithos_write refused agent id 'x': agent_not_registered`), tagged on the tool span and counted in `lithos.agent_id.refusals`. See [Observability](../deployment/observability.md#counters-and-histograms).
+
+---
 
 ## `lithos_agent_register`
 
-Explicitly register an agent (optional — agents auto-register on first use).
+Register an agent, or update one. Register before the first write: since v0.7.0 a write by an unregistered id is refused (see [above](#agent-ids-on-writes)).
 
 ```python
 lithos_agent_register(id: str, name: str | None = None,
@@ -13,12 +34,14 @@ lithos_agent_register(id: str, name: str | None = None,
 
 | Name | Type | Description |
 |------|------|-------------|
-| `id` | string | Agent identifier (free-form string) |
+| `id` | string | Agent identifier: kebab-case, at most 64 characters (see [the id rule](#agent-ids-on-writes)) |
 | `name` | string | Human-friendly display name |
 | `type` | string | Agent type, e.g. `"claude-code"`, `"agent-zero"`, `"openclaw"`, `"custom"` |
 | `metadata` | object | Additional metadata (capabilities, version, …) |
 
 **Returns:** `{"success": true, "created": true, "warnings": []}` for a new agent; `{"success": true, "created": false, "warnings": []}` when the agent already existed (metadata updated, `last_seen_at` refreshed). Emits `agent.registered`.
+
+A new id that breaks the id rule is refused with `invalid_agent_id`, and one that differs only in case from a registered id with `agent_id_case_mismatch` *(since v0.7.0)*. Re-registering an existing id is never refused.
 
 **Name collisions warn, never block.** *(since v0.5.0)* When another *active* agent already has the same `name` (case-insensitive), `warnings` lists each one — `"name 'Researcher' is also used by agent 'claude-code-researcher'"`. Registration still succeeds: distinct running instances legitimately share a display name. Registering an archived id clears its `archived_at`.
 
@@ -59,7 +82,7 @@ lithos_agent_list(type: str | None = None, active_since: str | None = None,
 
 ## `lithos_agent_archive`
 
-*(since v0.5.0)* Retire an agent from the roster. Use it to clean up ids that were auto-registered by a single write and never seen again.
+*(since v0.5.0)* Retire an agent from the roster. Use it to clean up ids that were registered by a single write and never seen again (before v0.7.0, any write registered its id).
 
 ```python
 lithos_agent_archive(id: str, agent: str)
@@ -76,7 +99,7 @@ lithos_agent_archive(id: str, agent: str)
 
 - The agent drops out of `lithos_agent_list` (unless `include_archived=True`) and out of the `agents` count in `lithos_stats`.
 - Its history is untouched: tasks, claims, findings, and access-log rows still attribute to it, and `lithos_agent_info` still returns it (with `archived_at` set).
-- **Any activity resurrects it.** Every write by that id — any tool that takes `agent`, and `lithos_agent_register` — clears `archived_at`. "Archived" means exactly "no activity since archiving". This includes tool-name fallback ids such as `lithos_edge_upsert`, which an un-attributed edge upsert brings back.
+- **Any activity resurrects it.** Every write by that id — any tool that takes `agent`, and `lithos_agent_register` — clears `archived_at`. "Archived" means exactly "no activity since archiving". An archived id is still registered, so its writes are never refused. This includes Lithos's own ids, such as `lithos-edge-upsert`, which an edge upsert without a `provenance_actor` brings back.
 
 ---
 

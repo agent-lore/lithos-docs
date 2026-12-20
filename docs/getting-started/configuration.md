@@ -47,6 +47,7 @@ search:
 coordination:
   claim_default_ttl_minutes: 60
   claim_max_ttl_minutes: 480
+  require_registered_agents: true    # refuse writes by unregistered agent ids (since v0.7.0)
 
 # indexing — startup and file-watching behaviour
 index:
@@ -140,7 +141,11 @@ lcma:
     neighbour_k: 5
     min_similarity: 0.35
     max_similarity: 0.92
-    snippet_chars: 700
+    note_chars: 1200             # cap on each note's text in the prompt (since v0.7.0; was snippet_chars, 700)
+    reasoning_effort: null       # none|minimal|low|medium|high|xhigh|max; unset = provider default (since v0.7.0)
+    temperature: 0.1             # omitted while reasoning is on (since v0.7.0)
+    extra_body: {}               # provider-specific fields merged into each request (since v0.7.0)
+    call_log_retention_days: 30  # replayable call log under .lithos/llm-calls; 0 disables it (since v0.7.0)
     app_url: https://github.com/agent-lore/lithos   # sent as HTTP-Referer (since v0.6.0)
     app_title: lithos                               # sent as X-OpenRouter-Title (since v0.6.0)
 ```
@@ -176,8 +181,12 @@ The sentence-transformers model used for semantic search. `all-MiniLM-L6-v2` is 
 - `all-mpnet-base-v2` — better quality, ~420 MB
 - `paraphrase-multilingual-MiniLM-L12-v2` — multilingual
 
-!!! note
-    Changing the embedding model requires a full reindex: `lithos reindex --clear`
+!!! warning "Changing the model needs a full reindex"
+    Since v0.7.0 the semantic index records the model that built it (`.chroma/.embedding_model`). When `embedding_model` names another one, `lithos serve` and every CLI command that opens the semantic index stop with an error naming both models, so old and new vectors are never mixed. Nothing is re-embedded implicitly: rebuild with `lithos reindex --clear` (Docker: `./run.sh <env> reindex`), or start once with `index.rebuild_on_start`. Names are compared as sentence-transformers resolves them, so `all-MiniLM-L6-v2` and `sentence-transformers/all-MiniLM-L6-v2` are one model.
+
+    An index built before v0.7.0 has no record and is taken to match the configured model. If you change the model in the same step as upgrading to 0.7.0, Lithos cannot tell: it logs a warning and records the new name over the old vectors, so run `lithos reindex --clear` yourself.
+
+The default model is **English-only**: on notes in another language it may add little to hybrid search over full-text alone, so choose a multilingual model there (such as `ibm-granite/granite-embedding-107m-multilingual`). One deployment measured this on a mostly Portuguese vault: see the [case study](https://github.com/agent-lore/lithos/blob/main/docs/case-studies/2026-12-portuguese-vault/README.md). A rebuild embeds every note again, which takes hours on a large knowledge base without a GPU.
 
 ### `search.device`
 
@@ -187,11 +196,32 @@ Where embeddings are computed: `auto` (default — uses CUDA when available), `c
 
 How long a task claim lasts before expiring. Agents should renew claims with `lithos_task_renew` for long-running work. Expired claims are automatically excluded from query results.
 
+### `coordination.require_registered_agents`
+
+*(since v0.7.0, default `true`)* Refuses a write by an agent id that was never registered with `lithos_agent_register`, with `agent_not_registered`. Set it to `false` to have a well-formed new id registered by its first write instead, as before 0.7.0. Malformed and case-variant ids are refused either way. See [Agent ids on writes](../mcp-tools/agents-findings.md#agent-ids-on-writes).
+
+```yaml
+coordination:
+  require_registered_agents: false
+```
+
+or `LITHOS_COORDINATION__REQUIRE_REGISTERED_AGENTS=false`. Set it as nested YAML as shown: a dotted key such as `coordination.require_registered_agents: false` at the top level is not read.
+
 ### `lcma.llm` — background synthesis
 
 When `base_url` points at any OpenAI-compatible chat-completions endpoint (Ollama, llama.cpp, vLLM, or a hosted provider), the background enrichment worker uses it to infer typed edges between semantically-close notes, writing qualifying judgements into `edges.db` with `provenance_type: "inferred"`. Spend is bounded by `daily_token_budget` and `max_calls_per_drain`. **Unset `base_url` disables all LLM calls** — Lithos never contacts an LLM unless you configure one.
 
 `app_url` and `app_title` (since v0.6.0) are sent as the `HTTP-Referer` and `X-OpenRouter-Title` headers. OpenRouter uses them to report Lithos spend under its own app instead of "unknown"; other endpoints ignore them. OpenRouter identifies an app by its referer URL, so to see two deployments' spend separately (prod and staging, say), give each its own `app_url`, not just its own title. Both must be printable ASCII, and `app_url` must be an `http(s)://` URL. Set them per deployment with `LITHOS_LCMA__LLM__APP_URL` / `LITHOS_LCMA__LLM__APP_TITLE`.
+
+*(since v0.7.0)* Request knobs for reasoning models:
+
+- `reasoning_effort` is sent as the Chat Completions `reasoning_effort` field (OpenAI and OpenRouter). Unset keeps the provider's default.
+- `temperature` (default 0.1) is omitted from the request when unset, and always while reasoning is on, because OpenAI rejects sampling parameters alongside reasoning.
+- `extra_body` is a JSON object merged last into every request, for provider-specific fields (Ollama `think`, vLLM `chat_template_kwargs`, OpenRouter `provider` routing). It may not set `model` or `messages`.
+
+Every adjudication call is recorded verbatim (the messages sent and the raw completion) under `.lithos/llm-calls/`, with a row per call in `stats.db`, so a past judgement can be replayed against a new model or prompt with `lithos eval`. Rows older than `call_log_retention_days` are dropped by the daily enrich sweep; `0` disables the log. `note_chars` caps each note's whole text in the prompt; it replaced `snippet_chars` in v0.7.0 (`LITHOS_LCMA__LLM__NOTE_CHARS`).
+
+Since v0.7.0 a note is re-adjudicated only when what the prompt shows of it (title, date, source, summary head) changed since its latest adjudication. The lithos repo's `docs/runbooks/llm-model-migration.md` is the procedure for evaluating and changing the adjudication model.
 
 ---
 

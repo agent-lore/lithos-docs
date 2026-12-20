@@ -4,6 +4,53 @@ All notable changes to Lithos are documented here. The full changelog is maintai
 
 ---
 
+## v0.7.0
+
+**Released:** 2026-12-20 · [GitHub Release](https://github.com/agent-lore/lithos/releases/tag/v0.7.0) · [PyPI](https://pypi.org/project/lithos-mcp/0.7.0/) · [Docker Hub](https://hub.docker.com/r/davesnowdon/lithos/tags)
+
+Install:
+```bash
+pip install lithos-mcp==0.7.0
+# or
+docker pull davesnowdon/lithos:0.7.0
+```
+
+Agent ids are checked on every write, `lithos_cache_lookup` stops returning unrelated notes, the embedding model is pinned to the index, the file watcher no longer deletes a note git replaced, and typed-edge adjudication can be measured before it changes. The tool surface stays at 39. Full detail in the repo [CHANGELOG](https://github.com/agent-lore/lithos/blob/v0.7.0/CHANGELOG.md).
+
+### Behaviour changes — read before upgrading
+
+Permitted by the pre-1.0 compatibility policy (`SPECIFICATION.md §1.4`).
+
+- **Writes by an unregistered agent id are refused (PRs #489, #491).** Any write used to register its agent id on the spot, so a misspelt or one-off id became a permanent agent: one server reached 77 agents for about 25 real actors. Every write that takes an agent id now checks it first, and nothing is written when it is refused: `agent_not_registered` (with `similar_ids`), `agent_id_case_mismatch` (with `existing_id`) or `invalid_agent_id` (ids are now kebab-case, at most 64 characters; with `suggested_id` or `existing_id`). `lithos_edge_upsert`'s `provenance_actor` and `lithos_conflict_resolve`'s `resolver` are checked the same way. **Ids already in the registry keep working**, archived and malformed ones included, so an existing deployment needs no change; a client writing under an id it never registered must call `lithos_agent_register` first. [`coordination.require_registered_agents: false`](getting-started/configuration.md#coordinationrequire_registered_agents) restores registration on the first write for well-formed ids. Every refusal is logged at WARNING (`refused agent id`), tagged on the tool span and counted in `lithos.agent_id.refusals`, so the log shows any client still writing under an unregistered id. See [Agent ids on writes](mcp-tools/agents-findings.md#agent-ids-on-writes).
+- **`lithos_cache_lookup` misses more often, correctly (task d0392561).** A `source_url` lookup is an identity check against the URL index only; pass `semantic_fallback=True` to also accept a similar note. A semantic match needs cosine similarity of at least `min_similarity` (default 0.7). Every non-error response carries `match` (`"source_url"`, `"semantic"` or `null`) and `score`. See [Retrieval Tools](mcp-tools/retrieval.md#lithos_cache_lookup).
+- **Lithos refuses to start on an index built with another embedding model.** The semantic index records its model in `.chroma/.embedding_model`; rebuild with `lithos reindex --clear` (Docker: `./run.sh <env> reindex`) after changing `search.embedding_model`. An existing index has no record and is taken to match, so upgrading needs no action, unless you change the model in the same step. See [`search.embedding_model`](getting-started/configuration.md#searchembedding_model).
+- **`lithos reindex` exits non-zero when the rebuild does not complete**, and a server started with `index.rebuild_on_start` fails to start in the same case.
+- **Docker: the container log is capped** at 5 files of 50 MB (`LITHOS_LOG_MAX_SIZE`, `LITHOS_LOG_MAX_FILE`). It takes effect when the container is recreated, which deletes its current log: save it first. See [Container logs](deployment/docker.md#container-logs).
+- **Typed-edge inference:** a note is re-adjudicated only when what the prompt shows of it changed; re-adjudicating a pair removes its other inferred edges that the new judgement doesn't support; and the prompt is v2 (about 700 more prompt tokens per call). `lcma.llm.snippet_chars` is renamed [`note_chars`](getting-started/configuration.md#lcmallm-background-synthesis) and defaults to 1200.
+- **Notes without a frontmatter `id` are documents,** under an id derived from their path; the startup scan used to skip them, so document counts can rise. `lithos validate --fix` writes the id into the frontmatter. See [ID vs Path](concepts/memory-model.md#id-vs-path).
+
+### Added
+
+- **Embedding model in Docker:** `LITHOS_SEARCH__EMBEDDING_MODEL` in `docker/.env.<env>` selects the model baked into the image and used by the server, and `./run.sh <env> reindex` rebuilds the index in a one-off container. See [Embedding model](deployment/docker.md#embedding-model).
+- **LLM synthesis request knobs:** `lcma.llm.reasoning_effort`, `temperature` and `extra_body`, for reasoning models and provider-specific fields.
+- **A replayable LLM call log** under `.lithos/llm-calls/` (`lcma.llm.call_log_retention_days`, default 30), and the [`lithos eval`](cli.md#eval-evaluate-models-prompts-and-retrieval) commands: `export` and `log-report` read the log; `run` and `compare --gate` score a model or prompt on a golden set against a written promotion policy; `retrieve-pool` and `retrieve-score` evaluate knowledge search.
+- **Adjudication prompt v2:** each note is shown with its date, source and summary head. It names a relation correctly 84% of the time against 44% for v1, at 14% more cost per call.
+- **A measured search default:** on 115 labelled queries, `lithos_search` hybrid scored nDCG@10 0.764, semantic 0.602 and `lithos_retrieve` 0.450, so the agent skill now says search first and retrieve for a note's neighbourhood.
+
+### Fixed
+
+- **The file watcher no longer deletes a note that git replaced (#467, #468).** Git replaces a changed file with unlink and create; the watcher handled the `deleted` event after the new file was on disk and removed it, so on a git-synced knowledge directory every note changed by a pull vanished. The watcher path never unlinks a file now.
+- **A note without a frontmatter id is one document,** instead of a new ghost id in the index and graph on every file event.
+- **Chroma no longer sends usage telemetry** to PostHog.
+- **`lithos serve` exits when startup fails** instead of hanging, and with telemetry off a startup failure is reported as itself.
+- **List fields stored as a scalar** (`contributors: ""`, `tags: a, b`) no longer break updates or index one character per tag.
+- **Search survives** a Chroma row without metadata during a concurrent write, and literal-mode full-text search no longer fails on backticks, `<`, `>`, `=` or uppercase `AND`/`OR`/`NOT` in prose.
+- **A rejected update no longer corrupts the source-URL index (PR #456).**
+- **A directory named `*.md` is not read as a note.**
+- **`lithos_search`'s `threshold` default is documented as 0.3,** the value the code uses (PR #478).
+
+---
+
 ## v0.6.0
 
 **Released:** 2026-10-04 · [GitHub Release](https://github.com/agent-lore/lithos/releases/tag/v0.6.0) · [PyPI](https://pypi.org/project/lithos-mcp/0.6.0/) · [Docker Hub](https://hub.docker.com/r/davesnowdon/lithos/tags)

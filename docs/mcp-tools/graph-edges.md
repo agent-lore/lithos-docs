@@ -26,15 +26,15 @@ lithos_edge_upsert(from_id: str, to_id: str, type: str, weight: float,
 | `type` | string | Edge type — e.g. `related_to`, `supports`, `contradicts`, `derived_from` |
 | `weight` | float | Edge weight 0–1 |
 | `namespace` | string | LCMA namespace this edge belongs to |
-| `provenance_actor` | string | Agent or rule ID that authored the edge |
+| `provenance_actor` | string | Registered agent id that authored the edge *(checked since v0.7.0; see [Agent ids on writes](agents-findings.md#agent-ids-on-writes))*. Omitted, the actor is Lithos's own `lithos-edge-upsert`; an empty string is checked as given and refused |
 | `provenance_type` | string | `human` \| `agent` \| `rule` \| `frontmatter` |
 | `evidence` | object/array | Anchors or snippets supporting the edge; scalars → `invalid_input` |
 | `conflict_state` | string | Reserved for `contradicts` edges |
 
-**Returns:** `{"status": "ok", "edge_id": "edge_<short-uuid>"}`. Emits an `edge.upserted` event.
+**Returns:** `{"status": "ok", "edge_id": "edge_<short-uuid>"}`. Emits an `edge.upserted` event. A refused `provenance_actor` returns an [agent-id error](agents-findings.md#agent-ids-on-writes) and writes nothing.
 
 !!! note
-    The background enrichment worker can also write edges here when [LLM synthesis](../getting-started/configuration.md) is enabled — those arrive with `provenance_type: "inferred"` and the model's rationale as evidence.
+    The background enrichment worker can also write edges here when [LLM synthesis](../getting-started/configuration.md#lcmallm-background-synthesis) is enabled — those arrive with `provenance_type: "inferred"` and the model's rationale as evidence. Since v0.7.0 the latest judgement of a pair wins: re-adjudicating a pair removes its other inferred edges that the new judgement doesn't support (asserted, legacy and conflicted edges are never touched), and `evidence` records the `inference_version` of the prompt that produced it.
 
 ---
 
@@ -71,7 +71,7 @@ lithos_conflict_resolve(edge_id: str, resolution: str, resolver: str,
 |------|------|-------------|
 | `edge_id` | string | Edge ID of the `contradicts` edge |
 | `resolution` | string | `accepted_dual` \| `superseded` \| `refuted` \| `merged` |
-| `resolver` | string | Agent or user performing the resolution |
+| `resolver` | string | Registered agent id performing the resolution *(checked since v0.7.0)* |
 | `winner_id` | string | Required when `resolution="superseded"`; must equal the edge's `from_id` or `to_id`. The winner is marked as superseding the loser. |
 
 **Returns:** `{"status": "ok", "edge_id": "…", "conflict_state": "…"}`, or an error envelope:
@@ -81,6 +81,7 @@ lithos_conflict_resolve(edge_id: str, resolution: str, resolver: str,
 | `invalid_input` | Unknown `resolution`; edge is not a `contradicts` edge; `winner_id` missing or not an endpoint |
 | `not_found` | No edge with the given `edge_id` |
 | `update_failed` | Edge found but the persistence write failed (e.g. concurrent deletion) |
+| `agent_not_registered`, `agent_id_case_mismatch`, `invalid_agent_id` | *(since v0.7.0)* `resolver` was refused; the edge and the winner are unchanged. See [Agent ids on writes](agents-findings.md#agent-ids-on-writes) |
 
 **Example — find and resolve contradictions:**
 

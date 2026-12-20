@@ -110,6 +110,7 @@ Never transcribe from memory or from this site's own older pages — go to the c
 - **Models**: PyPI installs download sentence-transformers + spaCy models on first use; the Docker image bakes both in and starts offline.
 - There is no `lithos --version`; `--telemetry-console` is a **global** CLI option, not a `serve` flag.
 - Python floor is **3.12**.
+- **Agents register before their first write** (since 0.7.0): a write under an unregistered id is refused with `agent_not_registered`, and ids are kebab-case. Every example that writes should use an id it registered; never describe agents as auto-registered.
 
 ## The drift check
 

@@ -123,9 +123,11 @@ lithos reindex --clear
 
 Use `--clear` after:
 
-- Changing the `embedding_model` in config
+- Changing the `embedding_model` in config (since v0.7.0 Lithos refuses to start until you do; see [`search.embedding_model`](getting-started/configuration.md#searchembedding_model))
 - Manual bulk edits to Markdown files
 - Recovering from a corrupt index
+
+Run it with the server stopped: two processes writing the semantic index at once can corrupt it. In Docker, `./run.sh <env> reindex` stops the stack, rebuilds in a one-off container and starts it again. Since v0.7.0 `reindex` exits non-zero when the rebuild does not complete; it used to print the backend errors and exit 0.
 
 ---
 
@@ -141,7 +143,7 @@ lithos validate --fix
 
 Checks for:
 
-- Missing `id` or `title` in frontmatter
+- Missing `id` or `title` in frontmatter. Since v0.7.0 a note with no `id` key is reported too (before, only an empty `id:` was), and `--fix` writes the note's path-derived id into its frontmatter
 - Missing `author` field
 - Broken `[[wiki-links]]` (links to non-existent documents)
 - Ambiguous link targets (multiple documents match a wiki-link)
@@ -168,6 +170,23 @@ lithos reconcile --scope graph
 | `-s, --scope` | `all` | `all` \| `indices` \| `graph` \| `provenance_projection` |
 | `--dry-run / --no-dry-run` | no-dry-run | Report without applying |
 | `--json-output / --no-json-output` | text | Machine-readable report |
+
+Like `reindex`, run it with the server stopped. Any difference between the set of notes and an index's documents is repaired by rebuilding that index in full, so a drift of a few ids can mean re-embedding every note: run `--dry-run` first and allow for the time.
+
+---
+
+### `eval` — Evaluate models, prompts and retrieval
+
+*(since v0.7.0)* Scores a change against a fixed golden set before it reaches a server. The edge commands work on the typed-edge adjudication LLM, and the retrieve commands on knowledge search. The sets, the promotion policy and past runs live in the lithos repo's `evals/` directory; `docs/runbooks/llm-model-migration.md` there is the end-to-end procedure for changing the adjudication model.
+
+| Command | What it does |
+|---------|--------------|
+| `eval export --since 7d [--model M] [--out file]` | Turn recorded adjudication calls (from `lcma.llm.call_log_retention_days`' call log) into golden-set cases |
+| `eval log-report --since 7d [--json]` | Summarise the call log per model: outcome rates, tokens per call (hidden reasoning included), latency p50/p95, edges per call |
+| `eval run --model M --base-url U [--reasoning-effort E] [--extra-body JSON] [--limit N]` | Run the golden set (`evals/edges/cases.jsonl`) through the production prompt, client and parser; write a run document with agreement against human labels, failure rates, tokens, latency and cost per 1,000 calls. `--recorded file` scores recorded completions with no network |
+| `eval compare A B [--gate]` | Compare two run documents; `--gate` applies `evals/POLICY.md` and exits 1 when the candidate is not promotable |
+| `eval retrieve-pool --queries F --out F` | Run a query set through `lithos_search` hybrid and semantic and through `lithos_retrieve`, against a copy of a data directory, and pool the results for labelling. It writes nothing to the data directory's stats |
+| `eval retrieve-score --cases F --labels F` | Score pooled cases against labels: nDCG@10, P@3, P@5, MRR and latency per method and slice, plus a relevance-floor sweep. Repeat `--cases`/`--labels` to score several roots together |
 
 ---
 

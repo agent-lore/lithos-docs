@@ -20,7 +20,7 @@ Three rules follow from it:
 2. **Validation failures are `code: "invalid_input"`** — including paths that used to raise protocol-level errors, such as unparseable datetime filters on `lithos_list(since=...)`, `lithos_agent_list(active_since=...)`, and `lithos_finding_list(since=...)`.
 3. **Error envelopes carry no `warnings` key.** If your client reads `warnings` off error responses, stop — the key exists only on write-path *status* envelopes.
 
-Some codes append documented extra keys after the three canonical ones (`ambiguous_id_prefix` adds `candidates`; the task-side `version_conflict` adds `current_updated_at`) — extras may never override the canonical keys.
+Some codes append documented extra keys after the three canonical ones (`ambiguous_id_prefix` adds `candidates`; the task-side `version_conflict` adds `current_updated_at`; the agent-id codes add `similar_ids`, `existing_id` or `suggested_id`) — extras may never override the canonical keys.
 
 Protocol-level MCP errors (`ToolError`) still exist, but only for two cases: the MCP schema rejecting a call before the handler runs, and genuine internal bugs. Everything anticipatable comes back as an envelope your code can branch on.
 
@@ -36,9 +36,28 @@ Not everything that stops a write is a *failure*. The write path deliberately ke
 | `path_collision` | `existing_id` | Pick a different path, or update the owner |
 | `content_too_large` | — | Split or trim the content |
 
-On `lithos_write` and `lithos_note_update`, even `invalid_input` arrives as `status="invalid_input"` — the code **is** the status, with no separate `code` field. `status="error"` remains only as the write path's generic fallback (with `code: "note_not_found"` or `code: "internal_error"`). Every other tool family uses `status="error"` + `code` uniformly.
+On `lithos_write` and `lithos_note_update`, even `invalid_input` arrives as `status="invalid_input"` — the code **is** the status, with no separate `code` field. `status="error"` remains only as the write path's generic fallback (with `code: "note_not_found"` or `code: "internal_error"`) and for a refused agent id (below). Every other tool family uses `status="error"` + `code` uniformly.
 
 The claim tools keep their historical success shape too: `{"success": true, ...}` from claim/renew/release/complete/cancel/reopen, with error envelopes on failure. A `claim_failed` is **normal contention**, not a fault — another agent holds the aspect; pick another task or wait.
+
+## Agent id refusals
+
+!!! tip "Since v0.7.0"
+
+Every write checks its agent id before anything else, and a refused id gets the canonical envelope on **every** tool, `lithos_write` and `lithos_note_update` included. Nothing is written. Each code carries the key that tells you what to do:
+
+```json
+{"status": "error", "code": "agent_not_registered",
+ "message": "...", "similar_ids": ["claude-code-dns"]}
+```
+
+| `code` | Extra key | What to do |
+|--------|-----------|------------|
+| `agent_not_registered` | `similar_ids` | Reuse one of `similar_ids` if it is yours; otherwise call `lithos_agent_register` once, then retry |
+| `agent_id_case_mismatch` | `existing_id` | Retry with `existing_id` |
+| `invalid_agent_id` | `suggested_id` or `existing_id` | Use the registered `existing_id`, or register `suggested_id` (kebab-case) and retry with it |
+
+The full rule is under [Agent ids on writes](../mcp-tools/agents-findings.md#agent-ids-on-writes).
 
 ## Optimistic concurrency
 
@@ -89,6 +108,12 @@ Task records carry an `updated_at` last-modified stamp:
 - **Guard a write with it.** Pass the stamp as `expected_updated_at` on `lithos_task_update`; on mismatch nothing is written and you get `{status: "error", code: "version_conflict", current_updated_at}` — retry from `current_updated_at` without re-reading. This is the task-side twin of the note `expected_version` loop above, with one dialect difference: notes report `version_conflict` as a top-level *status*, tasks as an *error envelope*. Prefer `add_tags`/`remove_tags` over a wholesale `tags` replace when you only need to touch the tag list — they compose under contention without a token.
 
 ## Migrating older clients
+
+### From 0.6.x
+
+- **Register before the first write.** A write under an id that was never registered is refused with `agent_not_registered` (above). Ids already in a server's registry keep working, so a client that has written before is unaffected; a fresh install, a new id or a typo is not. Call `lithos_agent_register` at startup; it is idempotent.
+- **Use a kebab-case id** for any new agent. A malformed or case-variant id is refused even when `coordination.require_registered_agents` is off.
+- **`lithos_cache_lookup` misses more often, correctly.** A `source_url` miss no longer falls back to semantic search (pass `semantic_fallback=True` for that), and a semantic match needs `min_similarity` (default 0.7). Check the new `match` key before updating a hit. See [Retrieval Tools](../mcp-tools/retrieval.md#lithos_cache_lookup).
 
 ### From 0.3.x
 
