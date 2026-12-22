@@ -3,7 +3,7 @@
 Lithos exposes **39 MCP tools**. All tools are available on every transport: stdio, StreamableHTTP (`POST /mcp`), and legacy SSE (`GET /sse`).
 
 !!! info "v0.7.0"
-    This reference reflects **v0.7.0** plus any changes shipped on `main` since the tag (marked "unreleased" where relevant). 0.7.0 added no tools but checks the agent id on every write: register with `lithos_agent_register` before your first write (see [Agent ids on writes](agents-findings.md#agent-ids-on-writes)); it also made `lithos_cache_lookup` stop returning unrelated notes. 0.6.0 added `lithos_task_edge_delete` and made scoped searches rank inside the scope; 0.5.0 added `lithos_agent_archive` and tightened error codes for unknown ids (see [Short ID Prefixes](#short-id-prefixes)); the 0.4.0 release made one breaking change: every tool **failure** uses the canonical error envelope described [below](#error-envelope). None were removed.
+    This reference reflects **v0.7.1** plus any changes shipped on `main` since the tag (marked "unreleased" where relevant). 0.7.1 changed no tool. 0.7.0 added no tools but checks the agent id on every write: register with `lithos_agent_register` before your first write (see [Agent ids on writes](agents-findings.md#agent-ids-on-writes)); it also made `lithos_cache_lookup` stop returning unrelated notes. 0.6.0 added `lithos_task_edge_delete` and made scoped searches rank inside the scope; 0.5.0 added `lithos_agent_archive` and tightened error codes for unknown ids (see [Short ID Prefixes](#short-id-prefixes)); the 0.4.0 release made one breaking change: every tool **failure** uses the canonical error envelope described [below](#error-envelope). None were removed.
 
 ## Tool Categories
 

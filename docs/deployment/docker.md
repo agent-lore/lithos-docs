@@ -132,6 +132,9 @@ cd docker && docker compose build && docker compose up -d
 
 With the published image: `docker pull davesnowdon/lithos:latest`, then recreate the container. Data under `/data` is preserved either way. Check the [Changelog](../changelog.md) for breaking changes first. Recreating the container deletes its Docker log, so save it first if you need it (see [Container logs](#container-logs)).
 
+!!! tip "Upgrading to 0.7.1"
+    The first write after the upgrade compacts the full-text index, which earlier versions never did. It needs no reindex, but that one write can take several seconds on a server that has run for a long time: about 5 s for 4,800 segments. See the [Changelog](../changelog.md#v071).
+
 !!! tip "Upgrading to 0.7.0"
     Writes by an agent id that was never registered are now refused. Ids already in your registry keep working; after upgrading, check the log for `refused agent id` lines to find any client that still writes under an unregistered id. See [Agent ids on writes](../mcp-tools/agents-findings.md#agent-ids-on-writes).
 
