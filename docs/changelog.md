@@ -4,6 +4,31 @@ All notable changes to Lithos are documented here. The full changelog is maintai
 
 ---
 
+## v0.7.1
+
+**Released:** 2026-12-22 · [GitHub Release](https://github.com/agent-lore/lithos/releases/tag/v0.7.1) · [PyPI](https://pypi.org/project/lithos-mcp/0.7.1/) · [Docker Hub](https://hub.docker.com/r/davesnowdon/lithos/tags)
+
+Install:
+```bash
+pip install lithos-mcp==0.7.1
+# or
+docker pull davesnowdon/lithos:0.7.1
+```
+
+One fix, worth taking on any server that has been running for a while: the full-text index compacts itself again. No tool, configuration or dependency change; the tool surface stays at 39. Full detail in the repo [CHANGELOG](https://github.com/agent-lore/lithos/blob/v0.7.1/CHANGELOG.md).
+
+### Upgrade notes
+
+- **No migration and no reindex.** The first write after the upgrade merges the segments the index has piled up.
+- **That one write is slow:** about 5 s for 4,800 segments and 13 s for 13,700. A second process that writes to the index meanwhile, such as a CLI command run next to the server, can fail with `LockBusy`; run it again.
+- **On a small index about one write in seven is slower,** because it merges the whole index: about 0.6 s at 6,500 documents.
+
+### Fixed
+
+- **The full-text index compacts itself again (issue #493, PR #495).** Every single-note write dropped the Tantivy writer right after the commit, which abandoned the segment merges the commit had scheduled. The index gained about one segment per write and was never compacted, so a long-running server ended up with thousands of segments, slow searches and writes, and growing memory: one index reached 13,683 segments for 20,356 documents. Writes now wait for their merges. On an index of 6,300 documents in 4,802 segments, a full-text search went from 122 ms to 1.4 ms and a write from about 700 ms to about 90 ms.
+
+---
+
 ## v0.7.0
 
 **Released:** 2026-12-20 · [GitHub Release](https://github.com/agent-lore/lithos/releases/tag/v0.7.0) · [PyPI](https://pypi.org/project/lithos-mcp/0.7.0/) · [Docker Hub](https://hub.docker.com/r/davesnowdon/lithos/tags)

@@ -6,7 +6,7 @@ The four projects version independently. This page records what each one needs f
 
 | Project | Documented from | Version on that branch | Release state |
 |---------|-----------------|------------------------|---------------|
-| Lithos | `main`, with "since vX.Y.Z, unreleased" admonitions where `main` is ahead of the latest tag | 0.7.0 | Tagged releases on GitHub, PyPI (`lithos-mcp`) and Docker Hub |
+| Lithos | `main`, with "since vX.Y.Z, unreleased" admonitions where `main` is ahead of the latest tag | 0.7.1 | Tagged releases on GitHub, PyPI (`lithos-mcp`) and Docker Hub |
 | Influx | `main` | 0.1.0 | No tagged release yet; stable in daily use |
 | Loom | `main` | 0.1.0 | No tagged release yet (only `eval/*` tags); under active development |
 | Lens | `main` | 0.6.0 | No tagged release yet; under active development |
